@@ -1,0 +1,5 @@
+desc: 'Hệ số quy đổi sản phẩm: 3/(3+1)'
+diags: []
+data_diags: []
+scores:
+  org: 0.75

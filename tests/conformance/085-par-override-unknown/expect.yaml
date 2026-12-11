@@ -1,0 +1,4 @@
+params:
+  khongCo: '1'
+diags:
+- error PAR01

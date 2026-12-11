@@ -1,0 +1,3 @@
+diags:
+- error TYP03@2:11
+- warning USE01@2

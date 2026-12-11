@@ -1,0 +1,21 @@
+package t
+measure baiViet task {
+	from = input
+	source = "Ban biên tập"
+	every = month
+	scope = person
+}
+kpi BaiViet {
+	formula = baiViet
+	target = input
+	score = min(value / target, 120%)
+}
+grading G {
+	"Tốt" >= 80%
+	"Đạt" >= 50%
+	"Kém" < 50%
+}
+template T for title == "CV" {
+	grading = G
+	part p 100% { use BaiViet }
+}

@@ -1,0 +1,9 @@
+desc: Tham số 30/70 → 40/60 truyền từ ngoài
+params:
+  tuDanhGia: 40%
+diags:
+- warning QUA01
+data_diags: []
+scores:
+  cv1: 0.7
+  cv2: 0.9

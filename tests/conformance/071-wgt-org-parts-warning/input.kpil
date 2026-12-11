@@ -1,0 +1,19 @@
+package t
+policy {
+	weights_sum_100 = warning
+	weights_mismatch = normalize
+}
+grading G {
+	"Tốt" >= 80%
+	"Đạt" >= 50%
+	"Kém" < 50%
+}
+kpi K "Tỷ lệ xong" {
+	formula = tasks.where(done).count() / tasks.count()
+	score = value
+}
+org O {
+	grading = G
+	part a 60% { use K }
+	part b 30% { review = {self: 30%, superior: 70%} }
+}

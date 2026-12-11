@@ -1,0 +1,4 @@
+desc: Trong { } dùng ':' không dùng '=' (mỗi chỗ một lỗi)
+diags:
+- error SYN02@3:17
+- error SYN02@3:32

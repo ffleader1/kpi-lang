@@ -1,0 +1,23 @@
+package t
+kpi K {
+	formula = tasks.where(done).count() / tasks.count()
+	scale = S
+	levels = [50%, 95%]
+}
+scale S {
+	level "Kém" 0%..60%
+	level "Đạt" 70%..100% target
+	level "Giỏi" 110%..120%
+	step = 10%
+}
+grading G {
+	"Tốt" >= 80%
+	"Đạt" >= 50%
+	"Kém" < 50%
+}
+org O {
+	grading = G
+	part p 100% {
+		use K
+	}
+}

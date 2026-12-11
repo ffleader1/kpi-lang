@@ -1,0 +1,27 @@
+package t
+policy { max_kpis_per_part = 2 }
+grading G {
+	"Tốt" >= 80%
+	"Đạt" >= 50%
+	"Kém" < 50%
+}
+kpi K "Tỷ lệ xong" {
+	formula = tasks.where(done).count() / tasks.count()
+	score = value
+}
+kpi K2 {
+	formula = tasks.where(onTime).count() / tasks.count()
+	score = value
+}
+kpi K3 {
+	formula = tasks.where(key).count() / tasks.count()
+	score = value
+}
+org O {
+	grading = G
+	part a 100% {
+		use K
+		use K2
+		use K3
+	}
+}

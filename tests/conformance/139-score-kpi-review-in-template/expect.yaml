@@ -1,0 +1,10 @@
+desc: KPI chấm tay nằm cùng part với KPI tính tự động
+diags: []
+data_diags: []
+scores:
+  tp: 0.93
+items:
+  tp/p/DoanKet:
+    score: 0.86
+  tp/p/K:
+    score: 1.0

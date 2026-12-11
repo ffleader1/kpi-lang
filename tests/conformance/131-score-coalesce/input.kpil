@@ -1,0 +1,22 @@
+package t
+kpi A {
+	formula = tasks.where(tag("NQ") && done).count() / tasks.where(tag("NQ")).count()
+	score = value
+}
+grading G {
+	"Tốt" >= 80%
+	"Đạt" >= 50%
+	"Kém" < 50%
+}
+kpi K "Tỷ lệ xong" {
+	formula = tasks.where(done).count() / tasks.count()
+	score = value
+}
+org O {
+	grading = G
+	part p 100% {
+		score = coalesce(K * 50% + A * 50%, K)
+		use K
+		use A
+	}
+}

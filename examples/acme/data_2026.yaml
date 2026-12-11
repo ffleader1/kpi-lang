@@ -1,0 +1,81 @@
+# FICTIONAL data for examples/acme — not real figures.
+kpil_data: 2
+period: {from: 2026-01-01, to: 2026-12-31}
+as_of: 2026-12-11
+people:
+  - {id: ceo, name: "Alex Morgan", title: "CEO", unit: "", scope: all}
+  - {id: lead-plt, name: "Jordan Lee", title: "Lead", unit: "PLT", scope: unit, manager: ceo}
+  - {id: plt-1, name: "Sam Rivera", title: "Analyst", unit: "PLT", scope: none, manager: lead-plt}
+  - {id: plt-2, name: "Taylor Kim", title: "Engineer", unit: "PLT", scope: none, manager: lead-plt}
+  - {id: plt-3, name: "Casey Brooks", title: "Senior", unit: "PLT", scope: none, manager: lead-plt}
+  - {id: plt-4, name: "Riley Chen", title: "Designer", unit: "PLT", scope: none, manager: lead-plt}
+  - {id: lead-app, name: "Morgan Patel", title: "Manager", unit: "APP", scope: unit, manager: ceo}
+  - {id: app-1, name: "Jamie Ortiz", title: "Designer", unit: "APP", scope: none, manager: lead-app}
+  - {id: app-2, name: "Avery Novak", title: "Senior", unit: "APP", scope: none, manager: lead-app}
+  - {id: app-3, name: "Quinn Adams", title: "Engineer", unit: "APP", scope: none, manager: lead-app}
+  - {id: app-4, name: "Drew Silva", title: "Engineer", unit: "APP", scope: none, manager: lead-app}
+  - {id: lead-ops, name: "Robin Hughes", title: "Lead", unit: "OPS", scope: unit, manager: ceo}
+  - {id: ops-1, name: "Skyler Grant", title: "Analyst", unit: "OPS", scope: none, manager: lead-ops}
+  - {id: ops-2, name: "Parker Reed", title: "Engineer", unit: "OPS", scope: none, manager: lead-ops}
+  - {id: ops-3, name: "Hayden Cole", title: "Designer", unit: "OPS", scope: none, manager: lead-ops}
+  - {id: ops-4, name: "Emerson Diaz", title: "Engineer", unit: "OPS", scope: none, manager: lead-ops}
+tasks:
+  - {code: PLT-26-001, type: incident, unit: PLT, owner: plt-3, people: [plt-1, plt-2], status: done, due: 2026-08-02, done: 2026-07-23, errors: 0, delays: 0, key: true}
+  - {code: PLT-26-002, type: incident, tags: [OKR-Growth, OKR-Reliability], unit: PLT, owner: plt-4, people: [plt-2], status: done, due: 2026-09-02, done: 2026-09-05, errors: 1, delays: 1}
+  - {code: PLT-26-003, type: improvement, unit: PLT, owner: plt-4, people: [lead-plt], status: done, due: 2026-08-16, done: 2026-08-16, errors: 0, delays: 0}
+  - {code: PLT-26-004, type: maintenance, unit: PLT, owner: plt-3, people: [lead-plt, plt-4], status: done, due: 2026-11-01, done: 2026-10-22, errors: 0, delays: 0}
+  - {code: PLT-26-005, type: improvement, unit: PLT, owner: plt-1, status: done, due: 2026-03-14, done: 2026-03-14, errors: 0, delays: 0}
+  - {code: PLT-26-006, type: incident, unit: PLT, owner: plt-2, people: [plt-3, plt-4], status: done, due: 2026-08-04, done: 2026-07-15, errors: 1, delays: 0}
+  - {code: PLT-26-007, type: maintenance, tags: [OKR-Growth, OKR-Reliability], unit: PLT, owner: plt-4, status: done, due: 2026-09-18, done: 2026-09-21, errors: 0, delays: 1}
+  - {code: PLT-26-008, type: incident, unit: PLT, owner: plt-2, people: [plt-3], status: done, due: 2026-03-02, done: 2026-02-25, errors: 0, delays: 0}
+  - {code: PLT-26-009, type: improvement, unit: PLT, owner: plt-3, status: done, due: 2026-12-09, done: 2026-12-07, errors: 0, delays: 0}
+  - {code: PLT-26-010, type: project, unit: PLT, owner: plt-3, status: done, due: 2026-02-27, done: 2026-02-25, errors: 0, delays: 0}
+  - {code: PLT-26-011, type: improvement, unit: PLT, owner: plt-4, people: [plt-2], status: done, due: 2026-03-31, done: 2026-03-26, errors: 0, delays: 0}
+  - {code: PLT-26-012, type: maintenance, unit: PLT, owner: plt-1, people: [plt-2, plt-4], status: done, due: 2026-02-23, done: 2026-02-23, errors: 0, delays: 0}
+  - {code: PLT-26-013, type: improvement, unit: PLT, owner: plt-1, people: [plt-3], status: cancelled, due: 2026-01-18, errors: 0, delays: 0, key: true}
+  - {code: PLT-26-014, type: incident, unit: PLT, owner: plt-2, people: [lead-plt], status: done, due: 2026-01-24, done: 2026-02-05, errors: 0, delays: 1, key: true}
+  - {code: PLT-26-015, type: maintenance, unit: PLT, owner: plt-3, people: [plt-1, plt-4], status: done, due: 2026-03-30, done: 2026-03-30, errors: 0, delays: 0, key: true}
+  - {code: PLT-26-016, type: maintenance, tags: [OKR-Reliability], unit: PLT, owner: lead-plt, people: [plt-3], status: done, due: 2026-04-21, done: 2026-04-19, errors: 0, delays: 0}
+  - {code: APP-26-001, type: maintenance, tags: [OKR-Reliability], unit: APP, owner: lead-app, status: done, due: 2026-12-07, done: 2026-12-07, errors: 0, delays: 0}
+  - {code: APP-26-002, type: incident, unit: APP, owner: lead-app, people: [app-2], status: done, due: 2026-04-16, done: 2026-04-19, errors: 0, delays: 1, key: true}
+  - {code: APP-26-003, type: incident, unit: APP, owner: app-4, people: [app-3], status: done, due: 2026-03-13, done: 2026-03-11, errors: 0, delays: 0}
+  - {code: APP-26-004, type: maintenance, unit: APP, owner: app-3, people: [app-2], status: done, due: 2026-10-17, done: 2026-10-17, errors: 0, delays: 0}
+  - {code: APP-26-005, type: maintenance, unit: APP, owner: app-4, people: [app-1, lead-app], status: done, due: 2026-11-24, done: 2026-11-24, errors: 0, delays: 0, key: true}
+  - {code: APP-26-006, type: project, unit: APP, owner: app-2, status: done, due: 2026-08-22, done: 2026-08-17, errors: 0, delays: 0, key: true}
+  - {code: APP-26-007, type: incident, tags: [OKR-Growth, OKR-Reliability], unit: APP, owner: app-2, people: [app-4], status: done, due: 2026-02-12, done: 2026-02-15, errors: 0, delays: 1}
+  - {code: APP-26-008, type: project, unit: APP, owner: app-2, people: [lead-app], status: done, due: 2026-02-09, done: 2026-01-30, errors: 0, delays: 0}
+  - {code: APP-26-009, type: project, unit: APP, owner: app-2, people: [app-3], status: done, due: 2026-11-17, done: 2026-11-17, errors: 0, delays: 0}
+  - {code: APP-26-010, type: incident, unit: APP, owner: app-3, people: [app-2, lead-app], status: done, due: 2026-09-24, done: 2026-09-24, errors: 1, delays: 0}
+  - {code: APP-26-011, type: project, tags: [OKR-Growth, OKR-Reliability], unit: APP, owner: lead-app, people: [app-2], status: done, due: 2026-06-08, done: 2026-06-08, errors: 0, delays: 0, key: true}
+  - {code: APP-26-012, type: project, tags: [OKR-Growth, OKR-Reliability], unit: APP, owner: lead-app, status: done, due: 2026-11-23, done: 2026-11-26, errors: 0, delays: 1}
+  - {code: APP-26-013, type: maintenance, tags: [OKR-Reliability], unit: APP, owner: app-3, people: [app-1], status: done, due: 2026-08-14, done: 2026-08-14, errors: 0, delays: 0, key: true}
+  - {code: APP-26-014, type: incident, tags: [OKR-Growth], unit: APP, owner: lead-app, people: [app-4], status: done, due: 2026-09-13, done: 2026-08-24, errors: 0, delays: 0}
+  - {code: APP-26-015, type: incident, tags: [OKR-Growth], unit: APP, owner: app-4, people: [app-2], status: done, due: 2026-12-01, done: 2026-12-10, errors: 1, delays: 1, key: true}
+  - {code: APP-26-016, type: incident, unit: APP, owner: app-4, status: done, due: 2026-08-03, done: 2026-08-01, errors: 0, delays: 0}
+  - {code: OPS-26-001, type: improvement, unit: OPS, owner: ops-1, people: [ops-2], status: done, due: 2026-09-03, done: 2026-09-03, errors: 0, delays: 0}
+  - {code: OPS-26-002, type: improvement, unit: OPS, owner: ops-1, people: [lead-ops], status: doing, due: 2026-07-11, errors: 0, delays: 0}
+  - {code: OPS-26-003, type: maintenance, unit: OPS, owner: lead-ops, people: [ops-2], status: done, due: 2026-10-17, done: 2026-10-07, errors: 0, delays: 0, key: true}
+  - {code: OPS-26-004, type: improvement, unit: OPS, owner: ops-1, people: [ops-2, ops-4], status: done, due: 2026-10-31, done: 2026-10-26, errors: 0, delays: 0, key: true}
+  - {code: OPS-26-005, type: project, unit: OPS, owner: ops-1, people: [ops-2, ops-3], status: done, due: 2026-10-18, done: 2026-10-16, errors: 0, delays: 0}
+  - {code: OPS-26-006, type: maintenance, unit: OPS, owner: ops-4, people: [ops-2], status: cancelled, due: 2026-03-20, errors: 0, delays: 0}
+  - {code: OPS-26-007, type: maintenance, unit: OPS, owner: ops-4, people: [ops-3], status: doing, due: 2026-07-12, errors: 0, delays: 0, key: true}
+  - {code: OPS-26-008, type: project, unit: OPS, owner: ops-2, people: [ops-1, ops-4], status: doing, due: 2026-01-25, errors: 0, delays: 0, key: true}
+  - {code: OPS-26-009, type: maintenance, tags: [OKR-Growth, OKR-Reliability], unit: OPS, owner: ops-2, status: done, due: 2026-10-10, done: 2026-09-30, errors: 0, delays: 0}
+  - {code: OPS-26-010, type: maintenance, unit: OPS, owner: lead-ops, people: [ops-3], status: done, due: 2026-09-23, done: 2026-10-05, errors: 0, delays: 1}
+  - {code: OPS-26-011, type: incident, unit: OPS, owner: lead-ops, status: done, due: 2026-09-21, done: 2026-09-19, errors: 0, delays: 0}
+  - {code: OPS-26-012, type: improvement, unit: OPS, owner: ops-4, people: [ops-2], status: doing, due: 2026-12-13, errors: 0, delays: 0, key: true}
+  - {code: OPS-26-013, type: incident, unit: OPS, owner: ops-3, status: done, due: 2026-07-08, done: 2026-07-11, errors: 0, delays: 1}
+  - {code: OPS-26-014, type: project, unit: OPS, owner: ops-4, people: [ops-1, ops-3], status: done, due: 2026-05-28, done: 2026-06-09, errors: 0, delays: 1}
+  - {code: OPS-26-015, type: project, tags: [OKR-Growth, OKR-Reliability], unit: OPS, owner: ops-2, status: cancelled, due: 2026-06-29, errors: 0, delays: 0, key: true}
+  - {code: OPS-26-016, type: improvement, unit: OPS, owner: ops-2, people: [ops-3], status: done, due: 2026-02-28, done: 2026-02-26, errors: 0, delays: 0}
+  - {code: APP-26-017, type: improvement, unit: APP, owner: app-1, status: done, due: 2026-09-30, done: 2026-09-24, errors: 0, delays: 0}
+  - {code: APP-26-018, type: maintenance, tags: [OKR-Growth], unit: APP, owner: app-1, status: done, due: 2026-11-15, done: 2026-11-20, errors: 0, delays: 1}
+measures:
+  revenue:          {actual: "11850 kUSD", plan: "12500 kUSD", evidence: "https://files.example.com/2026/revenue.pdf"}
+  activeCustomers:  {actual: 1310, plan: 1400}
+  churnedCustomers: {actual: 64, evidence: "https://files.example.com/2026/churn.xlsx"}
+  ticketsOpened:    {actual: 9420}
+  ticketsInSla:     {actual: 8870}
+reviews:
+  org:
+    culture: {self: 90%, superior: 84%}

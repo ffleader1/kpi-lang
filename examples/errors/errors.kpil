@@ -1,0 +1,98 @@
+// DELIBERATELY BROKEN example — shows what the checker catches.  kpil check examples/errors/errors.kpil
+// (No syntax errors in this file; for those see syntax_errors.kpil.)
+package errors
+
+unit game
+
+param selfShare = 30% in 0%..50%
+param unused = 5
+
+scale Five {
+	level "Missed"       0%..65%
+	level "Needs work"  70%..80%
+	level "Met"         85%..95%
+	level "Strong"     100%..110% target
+	level "Exceptional" 115%..120%
+	step = 5%
+}
+
+grading Rating {
+	"Good" >= 70%
+	"OK"   >= 50%
+	"Poor" <  50%
+}
+
+measure revenue USD {
+	from = input
+	every = month
+	// missing source → REQ01
+}
+
+measure gamesPlayed game {
+	from = input
+	source = "Court booking system"
+	every = quarter
+}
+
+kpi RevenuePerGame "Revenue per game played" {
+	formula = revenue / gamesPlayed
+	unit = USD/hour                     // UNI02: the formula gives USD/game
+	direction = up
+	scale = Five
+	levels = [10, 15, 20, 25]
+	every = month                       // FRQ01: gamesPlayed only has quarterly figures
+}
+
+kpi TooFewThresholds "Key work finished" {
+	formula = tasks.where(key && done).count() / tasks.where(key).count()
+	direction = up
+	scale = Five
+	levels = [50%, 70%, 90%]            // THR01: Five has 5 levels, so it needs 4 thresholds
+}
+
+kpi Finished "Work finished" {
+	formula = tasks.where(done).count() / tasks.count()
+	direction = up
+	scale = Five
+	levels = [90%, 80%, 70%, 60%]       // THR02: direction up needs increasing thresholds
+}
+
+kpi Overdue "Overdue work" {
+	formula = tasks.where(overdue && daysLate > 3).count() // UNI01: daysLate is a duration, 3 is a plain number
+	score = value
+}
+
+kpi Mine "My work finished on time" {
+	formula = tasks.where(isOwner && onTime).count() / tasks.where(isOwner).count()
+	score = min(value, 100%)
+}
+
+kpi Unscored "KPI with no scoring rule" {
+	formula = tasks.where(key).count() / tasks.count()
+	// REQ03: no levels / score / review
+}
+
+org Company {
+	grading = Rating
+	part results "Results" 60% {
+		use Finished weight 3
+		use TooFewThresholds weight 1
+		use Mine weight 2              // CTX01: a per-person KPI cannot be used in org
+		use Unscored weight 5          // WGT05: importance must be 1..3
+	}
+	part general "General" 30% {       // WGT01: 60% + 30% ≠ 100%
+		review = {self: 30%, manager: 70%}   // REQ05: an org has no 'manager'
+	}
+}
+
+template Staff for title in ["Engineer", "Analyst"] {
+	grading = Rating
+	part p 100% {
+		review = {self: selfShare, manager: 60%}  // WGT04: 30% + 60% ≠ 100%
+	}
+}
+
+template Senior for title in ["Analyst", "Architect"] {   // TPL01: "Analyst" matches both templates
+	grading = Rating
+	part p 100% { use Finished }
+}

@@ -1,0 +1,8 @@
+diags:
+- warning QUA01
+data_diags:
+- warning TPL02
+- warning TPL02
+scores:
+  cv1: 0.8
+  cv2: 0.8

@@ -1,0 +1,14 @@
+desc: a=3/4; b=mean(1,1,0.5)=83.3%; c=mean(1,0.75,1)=91.7%; KPI=(a+b+c)/3
+diags: []
+data_diags: []
+scores:
+  cv1: 0.8333333333333334
+grades:
+  cv1: Hoàn thành tốt nhiệm vụ
+items:
+  cv1/ketQua/nd335.SoLuong:
+    score: 0.75
+  cv1/ketQua/nd335.ChatLuong:
+    score: 0.8333333333333334
+  cv1/ketQua/nd335.TienDo:
+    score: 0.9166666666666666

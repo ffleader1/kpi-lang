@@ -1,0 +1,11 @@
+desc: 3/4 việc xong → 75% → Đạt. value ghi theo đơn vị hiển thị của KPI (75 nghĩa là 75%)
+diags: []
+data_diags: []
+scores:
+  org: 0.75
+grades:
+  org: Đạt
+items:
+  org/p/K:
+    value: 75
+    score: 0.75

@@ -1,0 +1,11 @@
+package t
+import "kpil/nd335"
+grading G {
+	"Tốt" >= 80%
+	"Đạt" >= 50%
+	"Kém" < 50%
+}
+template T for title == "CV" {
+	grading = G
+	part a 100% { use nd335.ChatLuong }
+}

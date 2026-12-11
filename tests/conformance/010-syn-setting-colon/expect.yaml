@@ -1,0 +1,3 @@
+desc: Thuộc tính dùng '=' không dùng ':'
+diags:
+- error SYN02@3:9

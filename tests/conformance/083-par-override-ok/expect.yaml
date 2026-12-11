@@ -1,0 +1,4 @@
+params:
+  tuDanhGia: 40%
+diags:
+- warning QUA01@8:1

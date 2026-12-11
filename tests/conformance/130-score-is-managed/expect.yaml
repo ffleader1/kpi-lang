@@ -1,0 +1,6 @@
+desc: TP quản lý việc của phòng A (1/2 đúng hạn); PCT quản lý việc mình phụ trách (2/3)
+diags: []
+data_diags: []
+scores:
+  tp: 0.5
+  pct: 0.6666666666666666

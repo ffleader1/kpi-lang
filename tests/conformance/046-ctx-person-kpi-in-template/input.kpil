@@ -1,0 +1,14 @@
+package t
+kpi K {
+	formula = tasks.where(isOwner && done).count() / tasks.where(isOwner).count()
+	score = value
+}
+template T for title == "CV" {
+	grading = G
+	part p 100% { use K }
+}
+grading G {
+	"Tốt" >= 80%
+	"Đạt" >= 50%
+	"Kém" < 50%
+}

@@ -1,0 +1,6 @@
+desc: A không tính được (không có việc gắn tag NQ) → dùng nhánh thay thế
+diags: []
+data_diags:
+- warning DAT03
+scores:
+  org: 0.75

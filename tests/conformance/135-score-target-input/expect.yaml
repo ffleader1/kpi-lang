@@ -1,0 +1,6 @@
+desc: Số của từng người (scope = person) và mục tiêu riêng (target = input)
+diags: []
+data_diags: []
+scores:
+  cv1: 1.2
+  cv2: 0.75

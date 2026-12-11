@@ -1,0 +1,21 @@
+package t
+kpi DoanKet "Năng lực tập hợp, đoàn kết" {
+	review = { self: 30%, manager: 70% }
+	descriptions = ["Kém", "Đạt", "Tốt"]
+}
+kpi K {
+	formula = tasks.where(isOwner && done).count() / tasks.where(isOwner).count()
+	score = value
+}
+grading G {
+	"Tốt" >= 80%
+	"Đạt" >= 50%
+	"Kém" < 50%
+}
+template T for title == "TP" {
+	grading = G
+	part p 100% {
+		use K
+		use DoanKet
+	}
+}

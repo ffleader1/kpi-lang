@@ -1,0 +1,17 @@
+package t
+grading G {
+	"Tốt" >= 80%
+	"Đạt" >= 50%
+	"Kém" < 50%
+	limit "Xuất sắc" <= 20% of "Tốt"
+}
+kpi K "Tỷ lệ xong" {
+	formula = tasks.where(done).count() / tasks.count()
+	score = value
+}
+org O {
+	grading = G
+	part p 100% {
+		use K
+	}
+}

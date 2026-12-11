@@ -1,0 +1,20 @@
+package t
+measure m task {
+	from = input
+	source = "Sổ"
+	every = quarter
+}
+kpi K2 {
+	formula = m / tasks.count()
+	score = value
+	every = month
+}
+grading G {
+	"Tốt" >= 80%
+	"Đạt" >= 50%
+	"Kém" < 50%
+}
+org O {
+	grading = G
+	part p 100% { use K2 }
+}

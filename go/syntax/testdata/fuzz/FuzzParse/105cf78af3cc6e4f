@@ -1,0 +1,2 @@
+go test fuzz v1
+string("package A\nkpi A{A)Tع\xbf`\xc0\xfb+b*c}")

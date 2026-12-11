@@ -1,0 +1,3 @@
+desc: '''&'' đơn lẻ: báo lỗi rồi đọc tiếp như ''&&'''
+diags:
+- error SYN01@14:29

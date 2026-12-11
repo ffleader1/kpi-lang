@@ -1,0 +1,4 @@
+desc: 'Thang 100 điểm: 80 điểm ghi 80%'
+diags:
+- error UNI04@3:11
+- error UNI04@4:10

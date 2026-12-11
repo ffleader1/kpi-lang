@@ -1,0 +1,27 @@
+[package]
+name = "kpil"
+version = "0.2.0"
+edition = "2021"
+description = "KPIL — a language for specifying and scoring KPIs (Rust implementation, equivalent to the Go reference)"
+license = "MIT"
+readme = "README.md"
+build = "build.rs"
+# std/*.kpil nằm ở ../std (chung cho mọi bản cài đặt); khi đóng gói lên crates.io thì
+# build.rs đọc bản sao trong rust/std (xem README).
+include = ["src/**", "tests/**", "examples/**", "build.rs", "Cargo.toml", "README.md", "std/*.kpil"]
+
+[lib]
+name = "kpil"
+path = "src/lib.rs"
+
+[[bin]]
+name = "kpil"
+path = "src/bin/kpil.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+yaml-rust2 = "0.13"
+
+[profile.test]
+opt-level = 1

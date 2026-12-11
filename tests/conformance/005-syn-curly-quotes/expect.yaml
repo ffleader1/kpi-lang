@@ -1,0 +1,3 @@
+desc: 'Dấu nháy cong: báo một lỗi rồi đọc tiếp như chuỗi'
+diags:
+- error SYN01@2:7

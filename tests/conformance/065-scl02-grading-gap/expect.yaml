@@ -1,0 +1,3 @@
+desc: Hở điểm giữa 50% và 80%
+diags:
+- error SCL02@3:2

@@ -1,0 +1,5 @@
+desc: T0 thuộc kỳ trước (bỏ); T9 quá hạn từ kỳ trước vẫn mở (tính); T8 xong trong kỳ (tính)
+diags: []
+data_diags: []
+scores:
+  org: 0.6666666666666666

@@ -1,0 +1,19 @@
+package t
+measure m task {
+	from = input
+	source = "Sổ"
+	every = daily
+}
+kpi K2 {
+	formula = m / tasks.count()
+	score = value
+}
+grading G {
+	"Tốt" >= 80%
+	"Đạt" >= 50%
+	"Kém" < 50%
+}
+org O {
+	grading = G
+	part p 100% { use K2 }
+}

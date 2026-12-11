@@ -1,0 +1,88 @@
+// ════════════════════════════════════════════════════════════════════════
+//  ACME CORP — company-level KPIs
+// ════════════════════════════════════════════════════════════════════════
+package acme
+
+// ── Delivery ──
+
+kpi ProjectsDelivered "Projects shipped vs. committed" {
+	formula = projectsShipped / projectsPlanned
+	direction = up
+	scale = Five
+	levels = [70%, 80%, 90%, 100%]
+}
+
+kpi CriticalOnTime "Critical work finished on time" {
+	formula = tasks.where(key && done && onTime).count() / tasks.where(key && !cancelled).count()
+	direction = up
+	scale = Five
+	levels = [60%, 75%, 85%, 95%]
+}
+
+kpi OverdueRate "Share of work currently overdue" {
+	formula = tasks.where(overdue).count() / tasks.where(!cancelled).count()
+	direction = down
+	scale = Five
+	levels = [20%, 10%, 5%, 2%]
+}
+
+// ── Customer ──
+
+kpi SlaCompliance "Support tickets resolved within SLA" {
+	formula = ticketsInSla / ticketsOpened
+	direction = up
+	scale = Five
+	levels = [80%, 88%, 94%, 98%]
+}
+
+kpi ChurnRate "Customer churn" {
+	formula = churnedCustomers / activeCustomers
+	direction = down
+	scale = Five
+	levels = [10%, 6%, 4%, 2%]
+}
+
+kpi CustomerGrowth "Active customers vs. plan" {
+	formula = activeCustomers / plan(activeCustomers)
+	direction = up
+	scale = Five
+	levels = [80%, 90%, 100%, 110%]
+}
+
+// ── Finance ──
+
+kpi RevenueAttainment "Revenue vs. plan" {
+	formula = revenue / plan(revenue)
+	score = min(value / revenueTarget, 120%)
+}
+
+kpi OkrDelivery "OKR-tagged work finished on time" {
+	formula = tasks.where(tagged && done && onTime).count() / tasks.where(tagged && !cancelled).count()
+	direction = up
+	scale = Five
+	levels = [60%, 75%, 90%, 100%]
+}
+
+// ════════════════════════════════════════════════════════════════════════
+
+org Acme "Acme Corp — 2026 results" {
+	grading = Rating
+
+	part delivery "Delivery" wDelivery {
+		use ProjectsDelivered weight 3
+		use CriticalOnTime weight 3
+		use OverdueRate weight 2
+	}
+	part customer "Customer" wCustomer {
+		use SlaCompliance weight 2
+		use ChurnRate weight 2
+		use CustomerGrowth weight 1
+	}
+	part finance "Finance" wFinance {
+		use RevenueAttainment weight 3
+		use OkrDelivery weight 2
+	}
+	part culture "People & culture (leadership review)" wCulture {
+		review = { self: 40%, superior: 60% }
+	}
+}

@@ -1,0 +1,3 @@
+desc: Measure của từng người không dùng trong org
+diags:
+- error CTX01@19:16

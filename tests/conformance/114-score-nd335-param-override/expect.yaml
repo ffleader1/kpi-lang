@@ -1,0 +1,7 @@
+desc: 'Mỗi lỗi trừ 50%: mean(1, 0.5) = 75%'
+params:
+  nd335.mucTruMoiLoi: 50%
+diags: []
+data_diags: []
+scores:
+  cv1: 0.75

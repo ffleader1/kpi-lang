@@ -1,0 +1,11 @@
+package t
+param tuDanhGia = 30% in 0%..50%
+grading G {
+	"Tốt" >= 80%
+	"Đạt" >= 50%
+	"Kém" < 50%
+}
+template T for title == "CV" {
+	grading = G
+	part a 100% { review = {self: tuDanhGia, manager: 100% - tuDanhGia} }
+}

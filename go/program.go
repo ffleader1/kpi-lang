@@ -1,0 +1,371 @@
+package kpil
+
+import (
+	"fmt"
+	"math"
+	"os"
+	"sort"
+	"strings"
+
+	kpilstd "kpil/std"
+	"kpil/syntax"
+)
+
+// thư viện chuẩn: ../std/*.kpil (gói kpil/std nhúng sẵn)
+var stdFS = kpilstd.FS
+
+// StdSource trả mã nguồn một gói thư viện chuẩn (vd "nd335").
+func StdSource(name string) ([]byte, bool) {
+	b, err := stdFS.ReadFile(name + ".kpil")
+	return b, err == nil
+}
+
+// StdPackages liệt kê các gói thư viện chuẩn.
+func StdPackages() []string {
+	ents, _ := stdFS.ReadDir(".")
+	var out []string
+	for _, e := range ents {
+		out = append(out, strings.TrimSuffix(e.Name(), ".kpil"))
+	}
+	return out
+}
+
+// ───────────────────────── mô hình sau kiểm tra ─────────────────────────
+
+// Package là một gói KPIL đã kiểm tra (gói chính hoặc gói thư viện chuẩn).
+type Package struct {
+	Name      string
+	Std       bool
+	Units     *UnitTable
+	Params    []*Param
+	Measures  []*Measure
+	KPIs      []*KPI // KPI cấp tệp
+	Scales    []*Scale
+	Gradings  []*Grading
+	Org       *Eval
+	Templates []*Eval
+	Policy    *Policy
+	Imports   map[string]*Package // bí danh → gói
+
+	names map[string]any // không gian tên cấp tệp
+}
+
+// Lookup tìm một khai báo cấp tệp theo tên.
+func (p *Package) Lookup(name string) any { return p.names[name] }
+
+type Param struct {
+	Name, Title string
+	Pkg         string
+	owner       *Package
+	Pos         syntax.Pos
+	Value       float64 // đơn vị gốc
+	Unit        Unit
+	Lo, Hi      *float64
+	Overridden  bool
+	Raw         string // giá trị đang dùng, dạng nguồn
+	used        bool
+}
+
+type Measure struct {
+	Name, Title string
+	Pkg         string
+	owner       *Package
+	Pos         syntax.Pos
+	Unit        Unit
+	From        syntax.Expr // nil = nhập tay (from = input)
+	Input       bool
+	Every       string
+	Source      string
+	Evidence    string // required | optional | none
+	Scope       string // org | person
+	PersonOnly  bool
+	decl        *syntax.BlockDecl
+	at          map[string]syntax.Pos
+	used        bool
+	state       int
+}
+
+type KPI struct {
+	Name, Title string
+	Pkg         string
+	owner       *Package
+	Pos         syntax.Pos
+	Local       bool // khai báo lồng trong part
+	Formula     syntax.Expr
+	Dim         Dim
+	DimOK       bool
+	Unit        Unit
+	Direction   string // up | down
+	Mode        string // levels | score | review
+	Thresholds  []float64
+	ThrRaw      []string
+	Scale       *Scale
+	ScoreExpr   syntax.Expr
+	Target      *float64
+	TargetInput bool
+	Review      *Review
+	Descr       []string
+	Every       string
+	Evidence    string
+	Note        string
+	PersonOnly  bool
+	Scorable    bool
+	decl        *syntax.BlockDecl
+	set         map[string]*syntax.Setting
+	at          map[string]syntax.Pos
+	used        bool
+	state       int
+}
+
+// Review: các bên đánh giá và tỷ lệ.
+type Review struct {
+	Roles   []string
+	Weights map[string]float64
+	Pos     syntax.Pos
+}
+
+type PartItem struct {
+	KPI    *KPI
+	Kind   string  // points | pct | equal
+	Value  float64 // điểm quan trọng hoặc tỷ lệ
+	Weight float64 // tỷ lệ sau quy đổi (0..1)
+	Pos    syntax.Pos
+}
+
+type Part struct {
+	Name, Title string
+	Pos         syntax.Pos
+	Weight      float64 // 0..1
+	Items       []*PartItem
+	Score       syntax.Expr
+	Review      *Review
+}
+
+// Eval là một khối đánh giá: org (KPI cấp tổ chức) hoặc template (KPI cá nhân theo khuôn).
+type Eval struct {
+	Kind        string // org | template
+	Name, Title string
+	Pkg         string
+	Pos         syntax.Pos
+	Selector    syntax.Expr
+	Grading     *Grading
+	Parts       []*Part
+	CappedBy    string // "org" = xếp loại không cao hơn tổ chức
+	locals      map[string]*KPI
+}
+
+type Scale struct {
+	Name   string
+	Pos    syntax.Pos
+	Levels []*Level
+	Step   float64 // 0..1
+	Target int
+}
+
+type Level struct {
+	Name   string
+	Lo, Hi float64 // 0..1.2
+	Target bool
+	Pos    syntax.Pos
+}
+
+type Grade struct {
+	Name        string
+	From, Below float64 // -Inf / +Inf nếu mở
+	Pos         syntax.Pos
+}
+
+type Limit struct {
+	Grade, Of string
+	Ratio     float64
+	Pos       syntax.Pos
+}
+
+type Grading struct {
+	Name   string
+	Pkg    string
+	Pos    syntax.Pos
+	Grades []*Grade
+	Limits []*Limit
+}
+
+// GradeOf tra loại theo điểm (0..1).
+func (g *Grading) GradeOf(score float64) string {
+	for _, x := range g.Grades {
+		if score+1e-9 >= x.From && (score < x.Below-1e-9 || math.IsInf(x.Below, 1)) {
+			return x.Name
+		}
+	}
+	return "?"
+}
+
+// Rank: thứ hạng của loại (0 = thấp nhất).
+func (g *Grading) Rank(name string) int {
+	for i, x := range g.Grades {
+		if x.Name == name {
+			return i
+		}
+	}
+	return -1
+}
+
+type Policy struct {
+	sev             map[string]Severity
+	WeightsMismatch string  // normalize | bonus | as_is
+	QualitativeMax  float64 // 0..1
+	MaxKPIs         int
+}
+
+func defaultPolicy() *Policy {
+	return &Policy{sev: map[string]Severity{}, QualitativeMax: 0.5, MaxKPIs: 10}
+}
+
+// ───────────────────────── biên dịch ─────────────────────────
+
+// Options cho Compile.
+type Options struct {
+	Params map[string]string // giá trị tham số truyền từ ngoài: tên → biểu thức (vd "40%")
+}
+
+// CompileFiles đọc, phân tích và kiểm tra các tệp của một gói.
+func CompileFiles(paths []string, opt Options) (*Package, *Diags) {
+	var files []*syntax.File
+	d := &Diags{}
+	for _, p := range paths {
+		src, err := os.ReadFile(p)
+		if err != nil {
+			d.add("PKG01", syntax.Pos{File: p}, "", err.Error(), "")
+			continue
+		}
+		f, errs := syntax.Parse(p, src)
+		for _, e := range errs {
+			d.add(e.Code, e.Pos, "", e.Msg, "")
+		}
+		files = append(files, f)
+	}
+	if len(d.List) > 0 {
+		// Có lỗi cú pháp: chỉ báo lỗi cú pháp (như trình biên dịch Go), không kiểm tra ngữ nghĩa
+		// trên một cây dở dang — tránh lỗi dây chuyền gây nhiễu.
+		return syntaxOnly(files, d)
+	}
+	pkg, d2 := Compile(files, opt)
+	d.List = append(d.List, d2.List...)
+	d.policy = d2.policy
+	return pkg, d
+}
+
+// CompileSource tiện cho test: một tệp từ chuỗi.
+func CompileSource(name, src string, opt Options) (*Package, *Diags) {
+	d := &Diags{}
+	f, errs := syntax.Parse(name, []byte(src))
+	for _, e := range errs {
+		d.add(e.Code, e.Pos, "", e.Msg, "")
+	}
+	if len(d.List) > 0 {
+		return syntaxOnly([]*syntax.File{f}, d)
+	}
+	pkg, d2 := Compile([]*syntax.File{f}, opt)
+	d.List = append(d.List, d2.List...)
+	d.policy = d2.policy
+	return pkg, d
+}
+
+// syntaxOnly trả một gói rỗng kèm các lỗi cú pháp (và lỗi đọc tệp).
+func syntaxOnly(files []*syntax.File, d *Diags) (*Package, *Diags) {
+	pkg := &Package{Units: NewUnitTable(), Imports: map[string]*Package{}, names: map[string]any{}, Policy: defaultPolicy()}
+	for _, f := range files {
+		if f != nil && f.Package != nil && pkg.Name == "" {
+			pkg.Name = f.Package.Name
+		}
+	}
+	d.policy = pkg.Policy
+	d.Sort()
+	return pkg, d
+}
+
+// loadStd biên dịch một gói chuẩn (mỗi lần import một bản riêng, để tham số truyền vào không lẫn giữa các lần chạy).
+func loadStd(name string) (*Package, error) {
+	src, ok := StdSource(name)
+	if !ok {
+		return nil, fmt.Errorf("không có gói chuẩn %q (có: %s)", "kpil/"+name, strings.Join(StdPackages(), ", "))
+	}
+	f, errs := syntax.Parse("kpil/"+name+".kpil", src)
+	if len(errs) > 0 {
+		return nil, fmt.Errorf("lỗi nội bộ trong gói chuẩn %s: %v", name, errs[0])
+	}
+	p, d := Compile([]*syntax.File{f}, Options{})
+	if d.Count(Error) > 0 {
+		return nil, fmt.Errorf("lỗi nội bộ trong gói chuẩn %s: %s", name, d.List[0])
+	}
+	p.Std = true
+	return p, nil
+}
+
+// Compile kiểm tra các tệp đã phân tích (cùng một package).
+func Compile(files []*syntax.File, opt Options) (*Package, *Diags) {
+	pol := defaultPolicy()
+	d := &Diags{policy: pol}
+	pkg := &Package{Units: NewUnitTable(), Imports: map[string]*Package{}, names: map[string]any{}, Policy: pol}
+	c := &checker{pkg: pkg, d: d, opt: opt}
+	for _, f := range files {
+		if f == nil {
+			continue
+		}
+		if f.Package == nil {
+			continue
+		}
+		if pkg.Name == "" {
+			pkg.Name = f.Package.Name
+		} else if pkg.Name != f.Package.Name {
+			d.add("PKG01", f.Package.Pos, "", fmt.Sprintf("tệp thuộc package '%s' nhưng các tệp khác thuộc '%s' — mọi tệp phải cùng một package", f.Package.Name, pkg.Name), "")
+		}
+		for _, im := range f.Imports {
+			c.importPkg(im)
+		}
+	}
+	c.collect(files)
+	c.run()
+	return pkg, d
+}
+
+func (c *checker) importPkg(im *syntax.Import) {
+	path := im.Path
+	if !strings.HasPrefix(path, "kpil/") {
+		c.d.add("PKG01", im.Pos, "", fmt.Sprintf("import %q: chỉ import được thư viện chuẩn \"kpil/…\" (có: %s); các tệp cùng bộ KPI thì truyền cùng lúc khi chạy lệnh", path, strings.Join(prefixAll(StdPackages(), "kpil/"), ", ")), "")
+		return
+	}
+	name := strings.TrimPrefix(path, "kpil/")
+	alias := name
+	if im.Name != nil {
+		alias = im.Name.Name
+	}
+	p, err := loadStd(name)
+	if err != nil {
+		c.d.add("PKG01", im.Pos, "", err.Error(), "")
+		return
+	}
+	if old, ok := c.pkg.Imports[alias]; ok && old != p {
+		c.d.add("PKG01", im.Pos, "", fmt.Sprintf("bí danh '%s' đã dùng cho gói khác", alias), "")
+		return
+	}
+	c.pkg.Imports[alias] = p
+}
+
+func prefixAll(a []string, p string) []string {
+	out := make([]string, len(a))
+	for i, s := range a {
+		out[i] = p + s
+	}
+	return out
+}
+
+func sortedKeys[V any](m map[string]V) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func (ev *Eval) owner() *Package { return nil }

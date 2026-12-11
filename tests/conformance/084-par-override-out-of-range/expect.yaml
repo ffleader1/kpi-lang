@@ -1,0 +1,5 @@
+params:
+  tuDanhGia: 60%
+diags:
+- error PAR02
+- warning QUA01@8:1

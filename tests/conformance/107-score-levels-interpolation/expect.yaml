@@ -1,0 +1,8 @@
+desc: '75% ≥ ngưỡng vào Đạt (50%), < ngưỡng vào Giỏi (80%): nội suy 70% + (25/30)·30% = 95%, làm tròn xuống theo step 10% → 90%'
+diags: []
+data_diags: []
+items:
+  org/p/K:
+    value: 75
+    level: 2
+    score: 0.9

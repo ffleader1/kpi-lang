@@ -1,0 +1,7 @@
+desc: Điểm chấm tay phải ghi bằng %
+diags:
+- warning QUA01
+data_diags:
+- error DAT01
+scores:
+  org: null

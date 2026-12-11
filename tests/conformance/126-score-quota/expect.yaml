@@ -1,0 +1,9 @@
+desc: '2 người Tốt nhưng tối đa 50% × 1 người Đạt = 0: cảnh báo, không tự hạ loại'
+diags:
+- warning QUA01
+data_diags:
+- warning QTA01
+grades:
+  cv1: Tốt
+  cv2: Tốt
+  cv3: Đạt

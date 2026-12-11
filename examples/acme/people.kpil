@@ -1,0 +1,107 @@
+// ════════════════════════════════════════════════════════════════════════
+//  ACME CORP — individual KPIs
+//
+//  Each template applies to a group of job titles (from the people list in the data file);
+//  no names in here. Scores are computed from data only. Nobody is rated above the company
+//  (capped_by = org): if the company is "Exceeds expectations", so is everyone at most.
+//
+//    score = orgShare (60%)        × company result
+//          + 100% − orgShare (40%) × own work
+//
+//  Task fields used (see SPEC §11): errors = major defects found on the deliverable,
+//  delays = unexcused slips past the original due date.
+// ════════════════════════════════════════════════════════════════════════
+package acme
+
+// ── Own work, from the tasks a person owns or manages ──
+
+kpi Output "Committed work delivered" {
+	formula = tasks.where(isOwner && done).sum(weight) / tasks.where(isOwner && !cancelled).sum(weight)
+	score = min(value, 100%)
+}
+
+kpi Quality "Quality of delivered work" {
+	formula = tasks.where(isOwner && done).mean(max(0, 1 - penaltyPerDefect * errors))
+	score = value
+}
+
+kpi Timeliness "Timeliness of delivered work" {
+	formula = tasks.where(isOwner && done).mean(max(0, 1 - penaltyPerSlip * delays))
+	score = value
+}
+
+kpi TeamDelivery "Work in my area finished on time" {
+	formula = tasks.where(isManaged && done && onTime).count() / tasks.where(isManaged && !cancelled).count()
+	score = min(value, 100%)
+}
+
+kpi OkrContribution "My OKR-tagged work finished on time" {
+	formula = tasks.where(isOwner && tagged && done && onTime).count() / tasks.where(isOwner && tagged && !cancelled).count()
+	direction = up
+	scale = Five
+	levels = [50%, 70%, 85%, 100%]
+}
+
+// ── Individual contributors: own work = mean(output, quality, timeliness), plus OKRs if any ──
+template Contributor "Individual contributor" for title in ["Engineer", "Senior", "Analyst", "Designer"] {
+	grading = Rating
+	capped_by = org
+	part company "Company result" orgShare {
+		use ProjectsDelivered weight 3
+		use CriticalOnTime weight 3
+		use OverdueRate weight 2
+		use SlaCompliance weight 2
+		use ChurnRate weight 2
+		use RevenueAttainment weight 3
+		use OkrDelivery weight 2
+	}
+	part own "Own work" 100% - orgShare {
+		// People with no OKR-tagged work: just mean(output, quality, timeliness).
+		score = coalesce(mean(Output, Quality, Timeliness) * 90% + OkrContribution * 10%, mean(Output, Quality, Timeliness))
+		use Output
+		use Quality
+		use Timeliness
+		use OkrContribution
+	}
+}
+
+// ── Team leads: own work also includes how their team delivered ──
+template TeamLead "Team lead" for title in ["Lead", "Manager"] {
+	grading = Rating
+	capped_by = org
+	part company "Company result" orgShare {
+		use ProjectsDelivered weight 3
+		use CriticalOnTime weight 3
+		use OverdueRate weight 2
+		use SlaCompliance weight 2
+		use ChurnRate weight 2
+		use RevenueAttainment weight 3
+		use OkrDelivery weight 2
+	}
+	part own "Own work and team delivery" 100% - orgShare {
+		score = mean(Output, Quality, Timeliness, TeamDelivery)
+		use Output
+		use Quality
+		use Timeliness
+		use TeamDelivery
+	}
+}
+
+// ── CEO: responsible for everything ──
+template Ceo "Chief executive" for title == "CEO" {
+	grading = Rating
+	capped_by = org
+	part company "Company result" orgShare {
+		use ProjectsDelivered weight 3
+		use CriticalOnTime weight 3
+		use OverdueRate weight 2
+		use SlaCompliance weight 2
+		use ChurnRate weight 2
+		use RevenueAttainment weight 3
+		use OkrDelivery weight 2
+	}
+	part own "Company-wide leadership" 100% - orgShare {
+		use TeamDelivery weight 3
+		use OkrDelivery weight 2
+	}
+}

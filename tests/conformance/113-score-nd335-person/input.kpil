@@ -1,0 +1,12 @@
+package t
+import "kpil/nd335"
+
+template CV for title == "CV" {
+	grading = nd335.XepLoai
+	part ketQua 100% {
+		score = mean(SoLuong, ChatLuong, TienDo)
+		use nd335.SoLuong
+		use nd335.ChatLuong
+		use nd335.TienDo
+	}
+}

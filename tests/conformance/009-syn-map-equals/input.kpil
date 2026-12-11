@@ -1,0 +1,9 @@
+package t
+kpi R {
+	review = {self = 30%, manager = 70%}
+}
+grading G {
+	"Tốt" >= 80%
+	"Đạt" >= 50%
+	"Kém" < 50%
+}

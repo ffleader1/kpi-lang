@@ -1,0 +1,7 @@
+package t
+org O {
+	grading = G
+	part p 100% {
+		use K
+	}
+}

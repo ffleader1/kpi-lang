@@ -1,0 +1,10 @@
+desc: Trưởng phòng 93% (Tốt) nhưng tổ chức chỉ Đạt → hạ xuống Đạt
+diags:
+- warning QUA01
+data_diags:
+- info CAP01
+scores:
+  tp: 0.93
+grades:
+  org: Đạt
+  tp: Đạt

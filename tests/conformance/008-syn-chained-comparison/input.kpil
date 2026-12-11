@@ -1,0 +1,14 @@
+package t
+kpi K {
+	formula = 1
+	score = min(value, 1)
+}
+template T for 1 < 2 < 3 {
+	grading = G
+	part p 100% { use K }
+}
+grading G {
+	"Tốt" >= 80%
+	"Đạt" >= 50%
+	"Kém" < 50%
+}

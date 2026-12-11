@@ -1,0 +1,27 @@
+package t
+measure t hour { from = input
+	source = "x"
+	every = month }
+kpi K {
+	formula = t
+	direction = down
+	scale = S
+	levels = [48 hour, 5 VND]
+}
+scale S {
+	level "Kém" 0%..60%
+	level "Đạt" 70%..100% target
+	level "Giỏi" 110%..120%
+	step = 10%
+}
+grading G {
+	"Tốt" >= 80%
+	"Đạt" >= 50%
+	"Kém" < 50%
+}
+org O {
+	grading = G
+	part p 100% {
+		use K
+	}
+}

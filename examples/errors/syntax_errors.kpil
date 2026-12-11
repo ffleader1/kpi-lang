@@ -1,0 +1,17 @@
+// SYNTAX ERROR example — while syntax errors remain, the checker reports only those.
+package syntaxerrors
+
+param a = 5km                      // SYN01: needs a space: 5 km
+
+kpi K “Ratio” {                    // SYN01: curly quotes
+	formula = tasks.where(done & onTime).count() / tasks.count()   // SYN01: single &
+	levels = [
+		50%
+		80%,                       // SYN02: missing ',' at the end of the line above
+	]
+	review = {self = 30%, manager: 70%}   // SYN02: use ':' inside { }
+}
+
+org O {
+	grading: G                     // SYN02: properties use '='
+}

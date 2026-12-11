@@ -1,0 +1,21 @@
+package t
+measure soTruong task {
+	from = input
+	source = "Báo cáo Sở"
+	every = quarter
+}
+kpi K {
+	formula = soTruong / plan(soTruong)
+	score = min(value, 120%)
+}
+grading G {
+	"Tốt" >= 80%
+	"Đạt" >= 50%
+	"Kém" < 50%
+}
+org O {
+	grading = G
+	part p 100% {
+		use K
+	}
+}

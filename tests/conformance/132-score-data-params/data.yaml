@@ -1,0 +1,12 @@
+kpil_data: 2
+period: {from: 2026-01-01, to: 2026-12-31}
+as_of: 2026-12-31
+people:
+  - {id: cv1, name: "Chuyên viên 1", title: CV, unit: A, scope: none, manager: tp}
+tasks:
+
+params:
+  tuDanhGia: 50%
+reviews:
+  cv1:
+    a: {self: 100%, manager: 50%}

@@ -1,0 +1,4 @@
+desc: 'KPI là tỷ lệ: ghi 50% chứ không ghi 50'
+diags:
+- error UNI04@6:12
+- error UNI04@6:16

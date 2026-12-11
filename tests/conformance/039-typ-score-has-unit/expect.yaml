@@ -1,0 +1,3 @@
+desc: score phải là tỷ lệ không đơn vị
+diags:
+- error TYP01@4:10

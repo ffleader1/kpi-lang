@@ -1,0 +1,3 @@
+desc: Không có loại thấp nhất (dòng <)
+diags:
+- error SCL02@4:2

@@ -1,0 +1,3 @@
+/target
+# bản sao std/ chỉ tạo khi đóng gói crates.io (xem README)
+/std

@@ -1,0 +1,28 @@
+# Go: binary from `go build -o kpil ./cmd/kpil` inside go/
+/go/kpil
+/go/kpil.exe
+*.test
+*.out
+
+# Rust
+/rust/target/
+/rust/std/
+
+# Python (tools/)
+__pycache__/
+*.pyc
+
+# IDE / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Only the published examples and tools are tracked; anything else in these folders stays local.
+/examples/*
+!/examples/acme/
+!/examples/errors/
+/tools/*
+!/tools/gen_conformance.py

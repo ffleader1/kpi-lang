@@ -1,0 +1,17 @@
+package t
+param han = 48 hour
+grading G {
+	"Tốt" >= 80%
+	"Đạt" >= 50%
+	"Kém" < 50%
+}
+kpi K {
+	formula = tasks.where(done && daysLate < han).count() / tasks.count()
+	score = value
+}
+org O {
+	grading = G
+	part p 100% {
+		use K
+	}
+}

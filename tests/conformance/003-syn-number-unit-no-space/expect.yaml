@@ -1,0 +1,3 @@
+desc: 5km phải viết 5 km
+diags:
+- error SYN01@2:12

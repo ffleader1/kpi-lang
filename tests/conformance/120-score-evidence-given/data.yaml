@@ -1,0 +1,12 @@
+kpil_data: 2
+period: {from: 2026-01-01, to: 2026-12-31}
+as_of: 2026-12-31
+people:
+  - {id: cv1, name: "Chuyên viên 1", title: CV, unit: A, scope: none, manager: tp}
+  - {id: cv2, name: "Chuyên viên 2", title: CV, unit: A, scope: none, manager: tp}
+  - {id: tp, name: "Trưởng phòng", title: TP, unit: A, scope: unit, manager: pct}
+  - {id: pct, name: "Phó trưởng đơn vị", title: PCT, unit: "", scope: pct}
+tasks:
+
+measures:
+  soTruong: {actual: 90, plan: 100, evidence: "gs://bucket/2026/truong.pdf"}

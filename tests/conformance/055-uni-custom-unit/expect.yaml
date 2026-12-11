@@ -1,0 +1,4 @@
+desc: employee chưa khai báo
+diags:
+- error SYN03@6:17
+- error SYN03@11:9

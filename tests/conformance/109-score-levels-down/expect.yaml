@@ -1,0 +1,8 @@
+desc: 'direction = down: 25% quá hạn, ngưỡng vào Đạt 50%, vào Giỏi 20%'
+diags: []
+data_diags: []
+items:
+  org/p/K:
+    value: 25
+    level: 2
+    score: 0.9

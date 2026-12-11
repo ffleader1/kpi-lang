@@ -1,0 +1,18 @@
+package t
+measure a task { from = b }
+measure b task { from = a }
+kpi K {
+	formula = a / tasks.count()
+	score = value
+}
+grading G {
+	"Tốt" >= 80%
+	"Đạt" >= 50%
+	"Kém" < 50%
+}
+org O {
+	grading = G
+	part p 100% {
+		use K
+	}
+}

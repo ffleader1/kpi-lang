@@ -1,0 +1,3 @@
+desc: part chỉ ở trong org/template
+diags:
+- error SYN02@2:1

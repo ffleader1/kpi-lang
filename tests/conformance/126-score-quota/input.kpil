@@ -1,0 +1,11 @@
+package t
+grading G {
+	"Tốt" >= 80%
+	"Đạt" >= 50%
+	"Kém" < 50%
+	limit "Tốt" <= 50% of "Đạt"
+}
+template T for title == "CV" {
+	grading = G
+	part a 100% { review = {self: 30%, manager: 70%} }
+}

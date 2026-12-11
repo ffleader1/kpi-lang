@@ -1,0 +1,9 @@
+package t
+import "kpil/nd335"
+
+template CV for title == "CV" {
+	grading = nd335.XepLoai
+	part ketQua 100% {
+		use nd335.ChatLuong
+	}
+}

@@ -1,0 +1,4 @@
+params:
+  nd335.khongCo: 30%
+diags:
+- error PAR01

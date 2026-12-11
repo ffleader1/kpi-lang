@@ -1,0 +1,14 @@
+kpil_data: 2
+period: {from: 2026-01-01, to: 2026-12-31}
+as_of: 2026-12-31
+people:
+  - {id: cv1, name: "A", title: CV, unit: A, scope: none}
+  - {id: cv2, name: "B", title: CV, unit: A, scope: none}
+tasks:
+
+person_measures:
+  cv1: {baiViet: 12}
+  cv2: {baiViet: 6}
+targets:
+  cv1: {BaiViet: 10}
+  cv2: {BaiViet: 8}

@@ -1,0 +1,3 @@
+diags:
+- error REQ05@10:25
+- warning QUA01@8:1

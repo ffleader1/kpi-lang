@@ -1,0 +1,4 @@
+diags:
+- error TPL01@11:1
+- warning QUA01@7:1
+- warning QUA01@11:1

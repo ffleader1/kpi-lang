@@ -1,0 +1,22 @@
+package t
+measure tien VND { from = input
+	source = "x"
+	every = month }
+measure gio hour { from = input
+	source = "x"
+	every = month }
+kpi K {
+	formula = tien + gio
+	score = value
+}
+grading G {
+	"Tốt" >= 80%
+	"Đạt" >= 50%
+	"Kém" < 50%
+}
+org O {
+	grading = G
+	part p 100% {
+		use K
+	}
+}

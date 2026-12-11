@@ -1,0 +1,14 @@
+package t
+grading G {
+	"Tốt" >= 80%
+	"Đạt" >= 50%
+	"Kém" < 50%
+}
+template A for title in ["CV", "CVC"] {
+	grading = G
+	part p 100% { review = {self: 30%, manager: 70%} }
+}
+template B for title in ["CVC", "CVCC"] {
+	grading = G
+	part p 100% { review = {self: 30%, manager: 70%} }
+}

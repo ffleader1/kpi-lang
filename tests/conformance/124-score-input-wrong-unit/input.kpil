@@ -1,0 +1,21 @@
+package t
+measure tien VND {
+	from = input
+	source = "KH-TC"
+	every = month
+}
+kpi K {
+	formula = tien / plan(tien)
+	score = min(value, 100%)
+}
+grading G {
+	"Tốt" >= 80%
+	"Đạt" >= 50%
+	"Kém" < 50%
+}
+org O {
+	grading = G
+	part p 100% {
+		use K
+	}
+}

@@ -1,0 +1,8 @@
+desc: Đúng bằng ngưỡng thì thuộc level cao hơn (Giỏi, điểm từ 110%)
+diags: []
+data_diags: []
+items:
+  org/p/K:
+    value: 75
+    level: 3
+    score: 1.1

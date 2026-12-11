@@ -1,0 +1,11 @@
+package t
+grading G {
+	"Tốt" >= 80%
+	"Đạt" >= 50%
+	"Kém" < 50%
+}
+
+org O {
+	grading = G
+	part p 100% { review = {self: 30%, manager: 70%} }
+}

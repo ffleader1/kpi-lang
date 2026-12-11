@@ -1,0 +1,8 @@
+package t
+kpi K "Tỷ lệ xong" {
+	formula = tasks.where(done).count() / tasks.count()
+	score = value
+}
+org O {
+	part p 100% { use K }
+}

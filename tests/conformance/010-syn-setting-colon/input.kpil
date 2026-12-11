@@ -1,0 +1,4 @@
+package t
+kpi K {
+	formula: 1
+}

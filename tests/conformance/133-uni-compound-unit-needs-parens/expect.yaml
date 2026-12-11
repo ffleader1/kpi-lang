@@ -1,0 +1,4 @@
+desc: 'Đơn vị ghép sau số phải đặt trong ngoặc: 80000 (VND/employee)'
+diags:
+- error SYN03@3:21
+- warning USE01@3

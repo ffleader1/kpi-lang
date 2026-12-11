@@ -1,0 +1,7 @@
+desc: 'Số ngày trễ bình quân: (10 + 0)/2 = 5 ngày'
+diags: []
+data_diags: []
+items:
+  org/p/Tre:
+    value: 5
+    level: 2

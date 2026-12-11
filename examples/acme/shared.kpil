@@ -1,0 +1,97 @@
+// ════════════════════════════════════════════════════════════════════════
+//  ACME CORP — 2026 KPI set (fictional example)
+//
+//  One package in three files:
+//    shared.kpil   parameters, policy, scale, grading, measures
+//    company.kpil  company-level KPIs (org)
+//    people.kpil   individual KPIs, one template per group of job titles
+//
+//  Check:  kpil check examples/acme/*.kpil
+//  Score:  kpil score examples/acme/*.kpil --data examples/acme/data_2026.yaml
+//
+//  All targets are illustrative. Change them with --param instead of editing files.
+// ════════════════════════════════════════════════════════════════════════
+package acme
+
+unit customer, ticket
+unit kUSD = 1000 USD
+
+// ── Company weights (must add up to 100%) ──
+param wDelivery "Delivery"         = 35% in 0%..100%
+param wCustomer "Customer"         = 25% in 0%..100%
+param wFinance  "Finance"          = 25% in 0%..100%
+param wCulture  "People & culture" = 15% in 0%..100%
+
+// ── Individual score = orgShare × company result + (100% − orgShare) × own work ──
+// Switch 60/40 → 50/50 without editing anything:  --param orgShare=50%
+param orgShare "Share of the company result in each individual score" = 60% in 0%..100%
+
+param revenueTarget "Revenue attainment that counts as 100%" = 100% in 80%..120%
+param penaltyPerDefect "Quality deduction per major defect" = 25% in 0%..100%
+param penaltyPerSlip "Timeliness deduction per unexcused slip" = 25% in 0%..100%
+
+policy {
+	// Hand-scored parts (reviews) may make up at most 20% of any score.
+	qualitative_max = 20%
+}
+
+scale Five {
+	level "Missed"          0%..65%
+	level "Needs work"     70%..80%
+	level "Met"            85%..95%
+	level "Strong"        100%..110% target
+	level "Exceptional"   115%..120%
+	step = 5%
+}
+
+grading Rating {
+	"Outstanding"          >= 90%
+	"Exceeds expectations" >= 75%
+	"Meets expectations"   >= 55%
+	"Below expectations"   <  55%
+	limit "Outstanding" <= 20% of "Exceeds expectations"
+}
+
+// ═════════════ Measures computed from the task tracker ═════════════
+
+measure projectsPlanned "Projects committed for the year" task {
+	from = tasks.where(type == "project" && !cancelled).count()
+}
+
+measure projectsShipped "Projects shipped" task {
+	from = tasks.where(type == "project" && done).count()
+}
+
+// ═════════════ Measures entered by people (with evidence) ═════════════
+
+measure revenue "Revenue" kUSD {
+	from = input
+	every = month
+	source = "ERP revenue ledger"
+	evidence = optional
+}
+
+measure activeCustomers "Active customers at period end" customer {
+	from = input
+	every = quarter
+	source = "CRM"
+}
+
+measure churnedCustomers "Customers lost during the period" customer {
+	from = input
+	every = quarter
+	source = "CRM"
+	evidence = required
+}
+
+measure ticketsOpened "Support tickets opened" ticket {
+	from = input
+	every = month
+	source = "Helpdesk"
+}
+
+measure ticketsInSla "Support tickets resolved within SLA" ticket {
+	from = input
+	every = month
+	source = "Helpdesk"
+}

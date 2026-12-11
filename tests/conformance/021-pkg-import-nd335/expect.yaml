@@ -1,0 +1,3 @@
+desc: KPI của từng người (isOwner) không dùng trong org
+diags:
+- error CTX01@7:3

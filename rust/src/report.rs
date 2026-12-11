@@ -1,0 +1,661 @@
+//! Chấm điểm toàn bộ và báo cáo — tương ứng `report.go`.
+
+use crate::check::pct;
+use crate::data::Data;
+use crate::diag::Diagnostics;
+use crate::eval::{Ctx, Evaluator, Subject, Undef};
+use crate::program::{Eval, GradingRef, Package, PartItem};
+use crate::scoring::{level_of_score, score_value};
+use crate::syntax::Pos;
+use crate::units::fmt_num;
+use serde::{Serialize, Serializer};
+use std::collections::HashMap;
+
+/// Go in slice rỗng (nil) thành `null`.
+pub(crate) fn null_if_empty<T: Serialize, S: Serializer>(v: &[T], s: S) -> Result<S::Ok, S::Error> {
+    if v.is_empty() {
+        s.serialize_none()
+    } else {
+        v.serialize(s)
+    }
+}
+
+fn is_zero(v: &usize) -> bool {
+    *v == 0
+}
+
+fn is_false(v: &bool) -> bool {
+    !*v
+}
+
+/// Kết quả một KPI trong part.
+#[derive(Clone, Debug, Serialize)]
+pub struct ItemResult {
+    pub kpi: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub title: String,
+    pub mode: String,
+    /// theo đơn vị hiển thị
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value: Option<f64>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub unit: String,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub level: usize,
+    /// 0..1.2
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub score: Option<f64>,
+    pub weight: f64,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub note: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct PartResult {
+    pub name: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub title: String,
+    pub weight: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub score: Option<f64>,
+    /// kpis | score | review
+    pub mode: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub items: Vec<ItemResult>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub note: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct EvalResult {
+    /// "org" hoặc id người
+    pub subject: String,
+    pub name: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub title: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub unit: String,
+    pub template: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub score: Option<f64>,
+    pub coverage: f64,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub grade: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub capped_from: String,
+    #[serde(serialize_with = "null_if_empty")]
+    pub parts: Vec<PartResult>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct ParamValue {
+    pub name: String,
+    pub value: String,
+    #[serde(skip_serializing_if = "is_false")]
+    pub overridden: bool,
+}
+
+/// Kết quả chấm điểm một kỳ. JSON giống hệt `kpil score --json` của bản Go.
+#[derive(Clone, Debug, Serialize)]
+pub struct Report {
+    pub package: String,
+    pub period: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub params: Vec<ParamValue>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub org: Option<EvalResult>,
+    #[serde(serialize_with = "null_if_empty")]
+    pub people: Vec<EvalResult>,
+}
+
+/// Chấm toàn bộ: org và từng người theo template khớp.
+pub fn score(pkg: &Package, data: &Data) -> (Report, Diagnostics) {
+    let d = Diagnostics { list: Vec::new(), policy: Some(pkg.policy.clone()) };
+    let mut e = Evaluator::new(pkg, data, d);
+    let mut r = Report {
+        package: pkg.name.clone(),
+        period: format!("{} → {}", data.period.from.unwrap(), data.period.to.unwrap()),
+        params: pkg.params.iter().map(|p| ParamValue { name: p.name.clone(), value: p.raw.clone(), overridden: p.overridden }).collect(),
+        org: None,
+        people: Vec::new(),
+    };
+    let tasks = data.tasks_in_period();
+    e.check_data();
+    if let Some(org) = &pkg.org {
+        let s = Subject { id: "org".into(), person: None, tasks: tasks.clone() };
+        r.org = Some(e.evaluate(org, &s));
+    }
+    let file_pos = Pos::file_only(&data.file);
+    for p in &data.people {
+        if pkg.templates.is_empty() {
+            break; // bộ KPI không có KPI cá nhân
+        }
+        let mut matched: Vec<&Eval> = Vec::new();
+        let sel_sub = Subject { id: p.id.clone(), person: Some(p), tasks: Vec::new() };
+        for t in &pkg.templates {
+            let Some(sel) = &t.selector else { continue };
+            let mut c = Ctx::new(pkg, &sel_sub);
+            c.sel = true;
+            if let Ok(v) = e.eval(sel, &c) {
+                if v.b() {
+                    matched.push(t);
+                }
+            }
+        }
+        if matched.len() != 1 {
+            if matched.is_empty() {
+                let msg = format!("{} ({}) không khớp template nào nên không được chấm", p.name, p.title);
+                e.d.add("TPL02", file_pos.clone(), &p.id, &msg, "");
+            } else {
+                let names: Vec<&str> = matched.iter().map(|m| m.name.as_str()).collect();
+                let msg = format!("{} khớp nhiều template ({})", p.name, names.join(", "));
+                e.d.add("TPL02", file_pos.clone(), &p.id, &msg, "");
+            }
+            continue;
+        }
+        let t = matched[0];
+        let s = Subject { id: p.id.clone(), person: Some(p), tasks: tasks.clone() };
+        let mut res = e.evaluate(t, &s);
+        res.title = p.title.clone();
+        res.unit = p.unit.clone();
+        if let (Some(org_res), Some(org)) = (&r.org, &pkg.org) {
+            if t.capped_by == "org" && !org_res.grade.is_empty() && !res.grade.is_empty() && t.grading.is_some() && t.grading == org.grading {
+                let g = pkg.grading(t.grading.as_ref().unwrap());
+                if g.rank(&res.grade) > g.rank(&org_res.grade) {
+                    res.capped_from = res.grade.clone();
+                    res.grade = org_res.grade.clone();
+                    let msg = format!(
+                        "{}: '{}' hạ xuống '{}' vì không được cao hơn xếp loại của tổ chức",
+                        p.name, res.capped_from, res.grade
+                    );
+                    e.d.add("CAP01", t.pos.clone(), &p.id, &msg, "");
+                }
+            }
+        }
+        r.people.push(res);
+    }
+    e.quota(&r);
+    (r, e.d)
+}
+
+struct Weighted {
+    w: f64,
+    s: Option<f64>,
+}
+
+impl<'a> Evaluator<'a> {
+    pub(crate) fn check_data(&mut self) {
+        let fp = Pos::file_only(&self.data.file);
+        let data = self.data;
+        for name in data.measures.keys() {
+            let m = match self.pkg.names.get(name).map(|n| n.decl) {
+                Some(crate::program::DeclRef::Measure(i)) => Some(&self.pkg.measures[i]),
+                _ => None,
+            };
+            match m {
+                None => self.d.add("DAT05", fp.clone(), "measures", &format!("'{}' không phải measure nào trong bộ KPI", name), ""),
+                Some(m) if !m.input => self.d.add(
+                    "DAT05",
+                    fp.clone(),
+                    "measures",
+                    &format!("measure '{}' được tính tự động từ việc, số nhập tay bị bỏ qua", name),
+                    "",
+                ),
+                Some(m) if m.scope == "person" => self.d.add(
+                    "DAT05",
+                    fp.clone(),
+                    "measures",
+                    &format!("measure '{}' là số của từng người, phải ghi trong person_measures", name),
+                    "",
+                ),
+                _ => {}
+            }
+        }
+        for pid in data.person_measures.keys() {
+            if !self.people.contains_key(pid.as_str()) {
+                self.d.add("DAT05", fp.clone(), "person_measures", &format!("không có người '{}' trong people", pid), "");
+            }
+        }
+        for sid in data.reviews.keys() {
+            if sid != "org" && !self.people.contains_key(sid.as_str()) {
+                self.d.add("DAT05", fp.clone(), "reviews", &format!("không có người '{}' trong people", sid), "");
+            }
+        }
+        let mut seen = std::collections::HashSet::new();
+        for p in &data.people {
+            if !seen.insert(p.id.as_str()) {
+                self.d.add("DAT01", fp.clone(), "people", &format!("id '{}' xuất hiện hai lần", p.id), "");
+            }
+            if !matches!(p.scope.as_str(), "" | "none" | "unit" | "pct" | "all") {
+                let msg = format!("{}: scope '{}' không hợp lệ (none | unit | pct | all)", p.id, p.scope);
+                self.d.add("DAT01", fp.clone(), "people", &msg, "");
+            }
+        }
+        let mut codes = std::collections::HashSet::new();
+        for t in &data.tasks {
+            if !codes.insert(t.code.as_str()) {
+                self.d.add("DAT01", fp.clone(), "tasks", &format!("mã việc '{}' xuất hiện hai lần", t.code), "");
+            }
+            if !matches!(t.status.as_str(), "new" | "doing" | "done" | "paused" | "cancelled") {
+                let msg = format!("{}: status '{}' không hợp lệ (new | doing | done | paused | cancelled)", t.code, t.status);
+                self.d.add("DAT01", fp.clone(), "tasks", &msg, "");
+            }
+            if t.status == "done" && t.done.is_none() {
+                self.d.add("DAT01", fp.clone(), "tasks", &format!("{}: đã xong nhưng thiếu ngày done", t.code), "");
+            }
+            if t.due.is_none() {
+                self.d.add("DAT01", fp.clone(), "tasks", &format!("{}: thiếu hạn (due)", t.code), "");
+            }
+        }
+    }
+
+    fn evaluate(&mut self, ev: &'a Eval, s: &Subject<'a>) -> EvalResult {
+        let name = match s.person {
+            Some(p) => p.name.clone(),
+            None => {
+                if ev.title.is_empty() {
+                    ev.name.clone()
+                } else {
+                    ev.title.clone()
+                }
+            }
+        };
+        let mut res = EvalResult {
+            subject: s.id.clone(),
+            name,
+            title: String::new(),
+            unit: String::new(),
+            template: ev.name.clone(),
+            score: None,
+            coverage: 0.0,
+            grade: String::new(),
+            capped_from: String::new(),
+            parts: Vec::new(),
+        };
+        let subj = s.id.clone();
+        let mut parts = Vec::new();
+        for p in &ev.parts {
+            let mut pr = PartResult {
+                name: p.name.clone(),
+                title: p.title.clone(),
+                weight: p.weight,
+                score: None,
+                mode: String::new(),
+                items: Vec::new(),
+                note: String::new(),
+            };
+            if let Some(rv) = &p.review {
+                pr.mode = "review".into();
+                let r = self.review_score(rv, s, &p.name, &p.pos);
+                let err = r.as_ref().err().cloned();
+                self.report(&err, &subj);
+                match r {
+                    Ok(v) => pr.score = Some(v),
+                    Err(e) => pr.note = e.msg,
+                }
+            } else {
+                pr.mode = "kpis".into();
+                let mut scores: HashMap<String, Option<f64>> = HashMap::new();
+                let mut items = Vec::new();
+                for it in &p.items {
+                    let ir = self.score_item(it, s, &subj);
+                    scores.insert(self.pkg.kpi(&it.kpi).name.clone(), ir.score);
+                    items.push(Weighted { w: it.weight, s: ir.score });
+                    pr.items.push(ir);
+                }
+                if let Some(se) = &p.score {
+                    pr.mode = "score".into();
+                    let mut c = Ctx::new(self.pkg, s);
+                    c.part = Some(&scores);
+                    let r = self.eval(se, &c);
+                    let err = r.as_ref().err().cloned();
+                    self.report(&err, &subj);
+                    match r {
+                        Err(e) => pr.note = e.msg,
+                        Ok(v) if v.missing() => pr.note = "các KPI trong công thức chưa có điểm".into(),
+                        Ok(v) => pr.score = Some(v.n()),
+                    }
+                } else {
+                    pr.score = self.aggregate(&items).0;
+                }
+            }
+            parts.push(Weighted { w: p.weight, s: pr.score });
+            res.parts.push(pr);
+        }
+        let (sc, cov) = self.aggregate(&parts);
+        res.score = sc;
+        res.coverage = cov;
+        if let (Some(v), Some(g)) = (res.score, &ev.grading) {
+            res.grade = self.pkg.grading(g).grade_of(v);
+        }
+        res
+    }
+
+    /// Gộp điểm có trọng số; phần thiếu điểm bị loại và chia lại (coverage cho biết phần được tính).
+    fn aggregate(&self, xs: &[Weighted]) -> (Option<f64>, f64) {
+        let (mut sum_ws, mut sum_w) = (0.0, 0.0);
+        for x in xs {
+            if let Some(s) = x.s {
+                sum_ws += x.w * s;
+                sum_w += x.w;
+            }
+        }
+        if sum_w == 0.0 {
+            return (None, 0.0);
+        }
+        let m = self.pkg.policy.weights_mismatch.as_str();
+        if m == "bonus" || m == "as_is" {
+            return (Some(sum_ws), sum_w);
+        }
+        (Some(sum_ws / sum_w), sum_w)
+    }
+
+    fn score_item(&mut self, it: &'a PartItem, s: &Subject<'a>, subj: &str) -> ItemResult {
+        let owner = self.pkg.pkg(&it.kpi.alias);
+        let k = owner.kpi_in(it.kpi.id);
+        let mut ir = ItemResult {
+            kpi: k.name.clone(),
+            title: k.title.clone(),
+            mode: k.mode.clone(),
+            value: None,
+            unit: k.unit.to_string(),
+            level: 0,
+            score: None,
+            weight: it.weight,
+            note: String::new(),
+        };
+        if it.kpi.alias.is_some() {
+            ir.kpi = format!("{}.{}", k.pkg, k.name);
+        }
+        if !k.scorable {
+            ir.note = "KPI lỗi định nghĩa".into();
+            return ir;
+        }
+        if k.mode == "review" {
+            let r = self.review_score(k.review.as_ref().unwrap(), s, &k.name, &it.pos);
+            let err = r.as_ref().err().cloned();
+            self.report(&err, subj);
+            match r {
+                Err(e) => ir.note = e.msg,
+                Ok(v) => ir.score = Some(v),
+            }
+            return ir;
+        }
+        let v = match self.kpi_value(owner, k, s) {
+            Ok(v) => v,
+            Err(e) => {
+                self.report(&Some(e.clone()), subj);
+                ir.note = e.msg;
+                return ir;
+            }
+        };
+        ir.value = Some(v / unit_scale(k.unit.scale));
+        match k.mode.as_str() {
+            "levels" => {
+                let (lvl, sc) = score_value(k, v);
+                ir.level = lvl;
+                ir.score = Some(sc);
+            }
+            "score" => {
+                let mut c = Ctx::new(owner, s);
+                c.kpi = Some(k);
+                c.value = v;
+                c.target = k.target;
+                if k.target_input {
+                    match self.target(k, s, &it.pos) {
+                        Ok(t) => c.target = Some(t),
+                        Err(te) => {
+                            self.report(&Some(te.clone()), subj);
+                            ir.note = te.msg;
+                            return ir;
+                        }
+                    }
+                }
+                match self.eval(k.score_expr.as_ref().unwrap(), &c) {
+                    Err(e) => {
+                        self.report(&Some(e.clone()), subj);
+                        ir.note = e.msg;
+                        return ir;
+                    }
+                    Ok(sv) => {
+                        ir.score = Some(sv.n());
+                        if let Some(sc) = &k.scale {
+                            ir.level = level_of_score(sc, sv.n());
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+        ir
+    }
+
+    fn target(&self, k: &crate::program::Kpi, s: &Subject<'a>, pos: &Pos) -> Result<f64, Undef> {
+        let Some(q) = self.data.targets.get(&s.id).and_then(|x| x.get(&k.name)) else {
+            return Err(Undef {
+                code: "DAT02",
+                msg: format!(
+                    "KPI '{}' có target = input nhưng chưa có mục tiêu cho '{}' (targets.{}.{})",
+                    k.name, s.id, s.id, k.name
+                ),
+                pos: pos.clone(),
+            });
+        };
+        self.pkg.units.quantity(&q.raw, &k.unit).map_err(|msg| Undef {
+            code: "DAT01",
+            msg: format!("target của '{}': {}", k.name, msg),
+            pos: self.data.pos(q.line),
+        })
+    }
+
+    /// Kiểm tra các dòng limit của grading trên những người được xếp loại cùng grading.
+    fn quota(&mut self, r: &Report) {
+        let mut groups: Vec<(GradingRef, Vec<&EvalResult>)> = Vec::new();
+        let tpl: HashMap<&str, &Eval> = self.pkg.templates.iter().map(|t| (t.name.as_str(), t)).collect();
+        for p in &r.people {
+            if let Some(t) = tpl.get(p.template.as_str()) {
+                if let (Some(g), false) = (&t.grading, p.grade.is_empty()) {
+                    match groups.iter_mut().find(|(gr, _)| gr == g) {
+                        Some((_, v)) => v.push(p),
+                        None => groups.push((g.clone(), vec![p])),
+                    }
+                }
+            }
+        }
+        for (gref, people) in groups {
+            let g = self.pkg.grading(&gref);
+            let mut count: HashMap<&str, usize> = HashMap::new();
+            for p in &people {
+                *count.entry(p.grade.as_str()).or_insert(0) += 1;
+            }
+            for l in &g.limits {
+                let n_of = count.get(l.of.as_str()).copied().unwrap_or(0);
+                let n_grade = count.get(l.grade.as_str()).copied().unwrap_or(0);
+                let allowed = (l.ratio * n_of as f64 + 1e-9).floor() as usize;
+                if n_grade > allowed {
+                    let mut names: Vec<&str> = people.iter().filter(|p| p.grade == l.grade).map(|p| p.name.as_str()).collect();
+                    names.sort();
+                    let msg = format!(
+                        "{} người '{}' ({}) nhưng chỉ được tối đa {} × {} '{}' = {}",
+                        n_grade,
+                        l.grade,
+                        names.join(", "),
+                        pct(l.ratio),
+                        n_of,
+                        l.of,
+                        allowed
+                    );
+                    self.d.add(
+                        "QTA01",
+                        l.pos.clone(),
+                        &format!("grading {}", g.name),
+                        &msg,
+                        "Cấp có thẩm quyền chọn người giữ mức này; bộ chấm điểm không tự hạ loại.",
+                    );
+                }
+            }
+        }
+    }
+}
+
+fn unit_scale(s: f64) -> f64 {
+    if s == 0.0 {
+        1.0
+    } else {
+        s
+    }
+}
+
+// ───────────────────────── in báo cáo ─────────────────────────
+
+fn pct_opt(v: Option<f64>) -> String {
+    match v {
+        None => "—".into(),
+        Some(v) => fmt_num(v * 100.0, 1) + "%",
+    }
+}
+
+fn cut(s: &str, n: usize) -> String {
+    let r: Vec<char> = s.chars().collect();
+    if r.len() <= n {
+        return s.to_string();
+    }
+    r[..n - 1].iter().collect::<String>() + "…"
+}
+
+fn pad(s: &str, n: usize) -> String {
+    let l = s.chars().count();
+    if l >= n {
+        return s.to_string();
+    }
+    s.to_string() + &" ".repeat(n - l)
+}
+
+fn lpad(s: &str, n: usize) -> String {
+    let l = s.chars().count();
+    if l >= n {
+        return s.to_string();
+    }
+    " ".repeat(n - l) + s
+}
+
+fn coverage(r: &EvalResult) -> String {
+    if r.score.is_some() && r.coverage < 0.9999 {
+        return format!("  (chỉ tính trên {} trọng số)", fmt_num(r.coverage * 100.0, 1) + "%");
+    }
+    String::new()
+}
+
+fn quote_if(s: &str) -> String {
+    if s.is_empty() {
+        String::new()
+    } else {
+        format!("\"{}\"", s)
+    }
+}
+
+fn write_parts(b: &mut String, r: &EvalResult) {
+    for p in &r.parts {
+        let note = if p.note.is_empty() { String::new() } else { format!("  ({})", p.note) };
+        b.push_str(&format!(
+            "   ▸ {} {} — trọng số {} — {}{}\n",
+            p.name,
+            quote_if(&p.title),
+            fmt_num(p.weight * 100.0, 1) + "%",
+            pct_opt(p.score),
+            note
+        ));
+        for it in &p.items {
+            let v = match it.value {
+                Some(x) => format!("{} {}", fmt_num(x, 2), it.unit),
+                None => "—".into(),
+            };
+            let lvl = if it.level > 0 { format!("mức {}", it.level) } else { String::new() };
+            let extra = if it.score.is_none() && !it.note.is_empty() { format!("   ({})", cut(&it.note, 70)) } else { String::new() };
+            b.push_str(&format!(
+                "       {}{}{}{}{}{}{}\n",
+                pad(&cut(&it.kpi, 22), 23),
+                pad(&cut(&it.title, 34), 35),
+                lpad(&cut(&v, 18), 19),
+                lpad(&lvl, 7),
+                lpad(&pct_opt(it.score), 9),
+                lpad(&(fmt_num(it.weight * 100.0, 1) + "%"), 8),
+                extra
+            ));
+        }
+    }
+}
+
+impl Report {
+    /// Báo cáo dạng chữ. `detail`: in chi tiết người có id này ("all" = tất cả).
+    pub fn text(&self, detail: &str) -> String {
+        let mut b = String::new();
+        let line = "═".repeat(104);
+        b.push_str(&format!("{}\n KẾT QUẢ KPI — gói {} — kỳ {}\n{}\n", line, self.package, self.period, line));
+        if !self.params.is_empty() {
+            let ps: Vec<String> = self
+                .params
+                .iter()
+                .map(|p| {
+                    let mut s = format!("{} = {}", p.name, p.value);
+                    if p.overridden {
+                        s += " (truyền vào)";
+                    }
+                    s
+                })
+                .collect();
+            b.push_str(&format!("Tham số: {}\n", ps.join(" · ")));
+        }
+        if let Some(o) = &self.org {
+            b.push_str(&format!("\n1. TỔ CHỨC — {}: {} → {}{}\n", o.name, pct_opt(o.score), o.grade, coverage(o)));
+            write_parts(&mut b, o);
+        }
+        if !self.people.is_empty() {
+            b.push_str(&format!("\n2. CÁ NHÂN ({} người)\n", self.people.len()));
+            b.push_str(&format!(
+                "   {}{}{}{}{}   {}\n",
+                pad("Người", 26),
+                pad("Chức danh", 10),
+                pad("Đơn vị", 8),
+                pad("Template", 16),
+                lpad("Điểm", 8),
+                "Xếp loại"
+            ));
+            let mut ps: Vec<&EvalResult> = self.people.iter().collect();
+            let val = |v: Option<f64>| v.unwrap_or(-1.0);
+            ps.sort_by(|a, b| val(b.score).partial_cmp(&val(a.score)).unwrap_or(std::cmp::Ordering::Equal));
+            for p in ps {
+                let mut g = p.grade.clone();
+                if !p.capped_from.is_empty() {
+                    g += &format!(" (hạ từ {})", p.capped_from);
+                }
+                b.push_str(&format!(
+                    "   {}{}{}{}{}   {}{}\n",
+                    pad(&cut(&p.name, 25), 26),
+                    pad(&p.title, 10),
+                    pad(&p.unit, 8),
+                    pad(&cut(&p.template, 15), 16),
+                    lpad(&pct_opt(p.score), 8),
+                    g,
+                    coverage(p)
+                ));
+            }
+            for p in &self.people {
+                if detail == "all" || detail == p.subject {
+                    b.push_str(&format!(
+                        "\n── {} ({}, {}) — template {}: {} → {}{}\n",
+                        p.name,
+                        p.title,
+                        p.subject,
+                        p.template,
+                        pct_opt(p.score),
+                        p.grade,
+                        coverage(p)
+                    ));
+                    write_parts(&mut b, p);
+                }
+            }
+        }
+        b
+    }
+}

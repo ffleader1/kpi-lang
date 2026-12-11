@@ -1,0 +1,8 @@
+desc: 'Thiếu điểm đánh giá: part bị loại, tổng chia lại trên phần còn lại'
+diags: []
+data_diags:
+- error DAT02
+scores:
+  org: 0.75
+parts:
+  org/b: null

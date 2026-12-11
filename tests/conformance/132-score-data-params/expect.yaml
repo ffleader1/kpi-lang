@@ -1,0 +1,6 @@
+desc: Tham số ghi trong tệp số liệu
+diags:
+- warning QUA01
+data_diags: []
+scores:
+  cv1: 0.75

@@ -1,0 +1,5 @@
+desc: Chuỗi không đóng; parser dừng an toàn
+diags:
+- error SYN01@2:7
+- error SYN02@2:11
+- error SYN02@3:1

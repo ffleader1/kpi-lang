@@ -1,0 +1,3 @@
+desc: Gõ sai tên phương thức, có gợi ý
+diags:
+- error REF01@3:46

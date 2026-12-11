@@ -1,0 +1,3 @@
+desc: 'Thiếu dấu phẩy khi xuống dòng: một lỗi, chỉ đúng chỗ cần thêm '','''
+diags:
+- error SYN02@7:6
