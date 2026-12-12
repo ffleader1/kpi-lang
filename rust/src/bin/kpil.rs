@@ -3,6 +3,8 @@
 //! ```text
 //! kpil check <tệp.kpil>…                     kiểm tra bộ KPI
 //! kpil score <tệp.kpil>… --data <số-liệu.yaml> [--person id|all]
+//! kpil explain <tệp.kpil>… --data <số-liệu.yaml> --kpi <tên> [--person id]
+//!                                            các việc mà công thức KPI tính (org nếu không có --person)
 //! kpil ir    <tệp.kpil>… [--json]             xuất dạng trung gian (YAML mặc định)
 //! kpil std   [tên]                            xem mã nguồn thư viện chuẩn
 //! kpil rules                                  danh sách luật kiểm tra
@@ -10,7 +12,7 @@
 //! Cờ chung: --param ten=giá-trị (lặp lại được), --full, --json.
 
 use kpil::goenc::{to_json, to_yaml};
-use kpil::{build_ir, compile_files, load_data_file, rules, score, std_packages, std_source, Options, Package, Severity};
+use kpil::{build_ir, compile_files, explain, load_data_file, rules, score, std_packages, std_source, Options, Package, Severity};
 use std::collections::BTreeMap;
 use std::io::Write;
 
@@ -19,6 +21,7 @@ struct Flags {
     params: BTreeMap<String, String>,
     data: String,
     person: String,
+    kpi: String,
     json: bool,
     full: bool,
 }
@@ -36,6 +39,7 @@ fn usage() -> ! {
 
   kpil check <tệp.kpil>…  [--param ten=giá-trị]… [--full] [--json]
   kpil score <tệp.kpil>…  --data <số-liệu.yaml> [--person <id>|all] [--param …]… [--json]
+  kpil explain <tệp.kpil>… --data <số-liệu.yaml> --kpi <tên> [--person <id>] [--param …]… [--json]
   kpil ir    <tệp.kpil>…  [--param …]… [--json]
   kpil std   [tên-gói]
   kpil rules
@@ -45,7 +49,7 @@ fn usage() -> ! {
 }
 
 fn parse_flags(args: &[String]) -> Flags {
-    let mut f = Flags { files: Vec::new(), params: BTreeMap::new(), data: String::new(), person: String::new(), json: false, full: false };
+    let mut f = Flags { files: Vec::new(), params: BTreeMap::new(), data: String::new(), person: String::new(), kpi: String::new(), json: false, full: false };
     let mut i = 0;
     while i < args.len() {
         let a = &args[i];
@@ -68,6 +72,7 @@ fn parse_flags(args: &[String]) -> Flags {
             }
             "--data" => f.data = next(),
             "--person" => f.person = next(),
+            "--kpi" => f.kpi = next(),
             "--json" => f.json = true,
             "--full" => f.full = true,
             _ if a.starts_with('-') => {
@@ -125,16 +130,20 @@ fn run() {
             }
             return;
         }
-        "check" | "score" | "ir" => {}
+        "check" | "score" | "ir" | "explain" => {}
         _ => usage(),
     }
     if f.files.is_empty() {
         usage();
     }
     let mut data = None;
-    if cmd == "score" {
+    if cmd == "explain" && f.kpi.is_empty() {
+        eprintln!("explain cần --kpi <tên KPI>");
+        exit(2);
+    }
+    if cmd == "score" || cmd == "explain" {
         if f.data.is_empty() {
-            eprintln!("score cần --data <tệp số liệu .yaml>");
+            eprintln!("{} cần --data <tệp số liệu .yaml>", cmd);
             exit(2);
         }
         match load_data_file(&f.data) {
@@ -204,6 +213,24 @@ fn run() {
         return;
     }
     let data = data.unwrap();
+    if cmd == "explain" {
+        let subj = if f.person.is_empty() { "org" } else { f.person.as_str() };
+        match explain(&pkg, &data, &f.kpi, subj) {
+            Ok(ex) => {
+                if f.json {
+                    let _ = writeln!(out, "{}", to_json(&ex));
+                } else {
+                    let _ = out.write_all(ex.text().as_bytes());
+                }
+            }
+            Err(e) => {
+                drop(out);
+                eprintln!("✗ {}", e);
+                exit(1);
+            }
+        }
+        return;
+    }
     let (rep, mut dd) = score(&pkg, &data);
     dd.sort();
     if f.json {

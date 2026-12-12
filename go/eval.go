@@ -44,6 +44,21 @@ type evaluator struct {
 	memoK  map[string]map[*KPI]memoV
 	people map[string]*Person
 	evidOK map[string]bool
+	trace  *[]TaskSet // khác nil: ghi lại các tập việc đã tính (Explain)
+}
+
+// record: ghi một tập việc vào vết (mỗi biểu thức một lần).
+func (e *evaluator) record(expr string, ts []*Task) {
+	for _, s := range *e.trace {
+		if s.Expr == expr {
+			return
+		}
+	}
+	codes := make([]string, 0, len(ts))
+	for _, t := range ts {
+		codes = append(codes, t.Code)
+	}
+	*e.trace = append(*e.trace, TaskSet{Expr: expr, Tasks: codes})
 }
 
 type memoV struct {
@@ -360,7 +375,16 @@ func (e *evaluator) call(n *syntax.CallExpr, c *ectx) (Value, *undef) {
 		if err != nil {
 			return set, err
 		}
-		return e.method(sel.Sel.Name, set.T, n, c)
+		if e.trace != nil && sel.Sel.Name != "where" {
+			if id, ok := sel.X.(*syntax.Ident); ok && id.Name == "tasks" {
+				e.record("tasks", set.T)
+			}
+		}
+		v, err := e.method(sel.Sel.Name, set.T, n, c)
+		if e.trace != nil && sel.Sel.Name == "where" && err == nil {
+			e.record(syntax.ExprString(sel.X)+".where("+syntax.ExprString(n.Args[0])+")", v.T)
+		}
+		return v, err
 	}
 	id := n.Fun.(*syntax.Ident)
 	switch id.Name {

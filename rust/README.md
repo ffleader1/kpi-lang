@@ -17,7 +17,7 @@ kpil = { git = "https://github.com/<owner>/kpil" }     # by git (cargo finds the
 ```
 
 ```rust
-use kpil::{build_ir, compile_files, compile_source, goenc, load_data, load_data_file, score, Options, Severity};
+use kpil::{build_ir, compile_files, compile_source, explain, goenc, load_data, load_data_file, score, Options, Severity};
 
 // 1. Compile + check (parameters overridden from outside, like --param)
 let opt = Options::with_params([("orgShare", "50%")]);
@@ -35,6 +35,11 @@ let data = load_data("data.yaml", yaml_text)?;     // from a string or bytes
 let (report, issues) = score(&pkg, &data);
 println!("{}", report.text(""));                 // text table, like `kpil score`
 println!("{}", goenc::to_json(&report));          // JSON, like `kpil score --json`
+
+// 3b. Which tasks a KPI counts, for the org or one person (same evaluator as score)
+let ex = explain(&pkg, &data, "nd335.SoLuong", "cv-01")?;   // Err(String): unknown KPI / person
+for s in &ex.sets { println!("{} → {:?}", s.expr, s.tasks); }
+println!("{}", goenc::to_json(&ex));              // like `kpil explain --json`
 
 // 4. IR (SPEC §12)
 let ir = build_ir(&pkg);
@@ -55,6 +60,7 @@ Full runnable example: `cargo run --example score`.
 | `Options { params }`, `Options::with_params(..)` | `Options{Params}` | |
 | `load_data_file(path)`, `load_data(name, text)` | `LoadData`, `ParseData` | `Result<Data, DataError>` |
 | `score(&pkg, &data) -> (Report, Diagnostics)` | `Score` | |
+| `explain(&pkg, &data, kpi, subject) -> Result<Explanation, String>` | `Explain` | task sets of a KPI formula |
 | `build_ir(&pkg) -> Ir` | `BuildIR` | |
 | `rules()`, `std_packages()`, `std_source(name)` | `Rules`, `StdPackages`, `StdSource` | |
 | `scoring::score_value`, `scoring::verify_scoring` | `ScoreValue`, `VerifyScoring` | |

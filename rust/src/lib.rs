@@ -5,6 +5,7 @@ mod check;
 pub mod data;
 pub mod diag;
 mod eval;
+pub mod explain;
 pub mod goenc;
 pub mod gofmt;
 pub mod ir;
@@ -23,4 +24,5 @@ pub use program::{
     compile, compile_files, compile_source, compile_sources, std_packages, std_source, Options, Package,
 };
 pub use ir::{build_ir, Ir};
+pub use explain::{explain, Explanation, TaskSet};
 pub use report::{score, Report};

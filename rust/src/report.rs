@@ -109,13 +109,26 @@ pub struct Report {
 }
 
 /// Chấm toàn bộ: org và từng người theo template khớp.
+/// Tham số đã dùng (SPEC §9): của gói chính, rồi của các gói chuẩn đã import, tên kèm bí danh
+/// gói ("nd335.mucTruMoiLoi"), theo thứ tự bí danh.
+fn report_params(pkg: &Package) -> Vec<ParamValue> {
+    let mut out: Vec<ParamValue> =
+        pkg.params.iter().map(|p| ParamValue { name: p.name.clone(), value: p.raw.clone(), overridden: p.overridden }).collect();
+    for (alias, ip) in &pkg.imports {
+        for p in &ip.params {
+            out.push(ParamValue { name: format!("{}.{}", alias, p.name), value: p.raw.clone(), overridden: p.overridden });
+        }
+    }
+    out
+}
+
 pub fn score(pkg: &Package, data: &Data) -> (Report, Diagnostics) {
     let d = Diagnostics { list: Vec::new(), policy: Some(pkg.policy.clone()) };
     let mut e = Evaluator::new(pkg, data, d);
     let mut r = Report {
         package: pkg.name.clone(),
         period: format!("{} → {}", data.period.from.unwrap(), data.period.to.unwrap()),
-        params: pkg.params.iter().map(|p| ParamValue { name: p.name.clone(), value: p.raw.clone(), overridden: p.overridden }).collect(),
+        params: report_params(pkg),
         org: None,
         people: Vec::new(),
     };
@@ -324,7 +337,8 @@ impl<'a> Evaluator<'a> {
         }
         let (sc, cov) = self.aggregate(&parts);
         res.score = sc;
-        res.coverage = cov;
+        // làm tròn 12 chữ số: tổng trọng số 0.3+0.2+… ra 0.9999999999999999 thay vì 1
+        res.coverage = (cov * 1e12).round() / 1e12;
         if let (Some(v), Some(g)) = (res.score, &ev.grading) {
             res.grade = self.pkg.grading(g).grade_of(v);
         }

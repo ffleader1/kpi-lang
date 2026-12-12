@@ -2,6 +2,8 @@
 //
 //	kpil check <tệp.kpil>…                     kiểm tra bộ KPI
 //	kpil score <tệp.kpil>… --data <số-liệu.yaml> [--person id|all]
+//	kpil explain <tệp.kpil>… --data <số-liệu.yaml> --kpi <tên> [--person id]
+//	                                           các việc mà công thức KPI tính (org nếu không có --person)
 //	kpil ir    <tệp.kpil>… [--json]             xuất dạng trung gian (YAML mặc định)
 //	kpil std   [tên]                            xem mã nguồn thư viện chuẩn
 //	kpil rules                                  danh sách luật kiểm tra
@@ -25,6 +27,7 @@ type flags struct {
 	params map[string]string
 	data   string
 	person string
+	kpi    string
 	json   bool
 	full   bool
 }
@@ -34,6 +37,7 @@ func usage() {
 
   kpil check <tệp.kpil>…  [--param ten=giá-trị]… [--full] [--json]
   kpil score <tệp.kpil>…  --data <số-liệu.yaml> [--person <id>|all] [--param …]… [--json]
+  kpil explain <tệp.kpil>… --data <số-liệu.yaml> --kpi <tên> [--person <id>] [--param …]… [--json]
   kpil ir    <tệp.kpil>…  [--param …]… [--json]
   kpil std   [tên-gói]
   kpil rules
@@ -66,6 +70,8 @@ func parseFlags(args []string) flags {
 			f.data = next()
 		case a == "--person":
 			f.person = next()
+		case a == "--kpi":
+			f.kpi = next()
 		case a == "--json":
 			f.json = true
 		case a == "--full":
@@ -111,7 +117,7 @@ func main() {
 		}
 		os.Stdout.Write(src)
 		return
-	case "check", "score", "ir":
+	case "check", "score", "ir", "explain":
 	default:
 		usage()
 	}
@@ -119,9 +125,13 @@ func main() {
 		usage()
 	}
 	var data *kpil.Data
-	if cmd == "score" {
+	if cmd == "explain" && f.kpi == "" {
+		fmt.Fprintln(os.Stderr, "explain cần --kpi <tên KPI>")
+		os.Exit(2)
+	}
+	if cmd == "score" || cmd == "explain" {
 		if f.data == "" {
-			fmt.Fprintln(os.Stderr, "score cần --data <tệp số liệu .yaml>")
+			fmt.Fprintf(os.Stderr, "%s cần --data <tệp số liệu .yaml>\n", cmd)
 			os.Exit(2)
 		}
 		var err error
@@ -173,6 +183,24 @@ func main() {
 		} else {
 			out, _ := yaml.Marshal(ir)
 			os.Stdout.Write(out)
+		}
+		return
+	}
+	if cmd == "explain" {
+		subj := f.person
+		if subj == "" {
+			subj = "org"
+		}
+		ex, err := kpil.Explain(pkg, data, f.kpi, subj)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "✗", err)
+			os.Exit(1)
+		}
+		if f.json {
+			out, _ := json.MarshalIndent(ex, "", "  ")
+			fmt.Println(string(out))
+		} else {
+			fmt.Print(ex.Text())
 		}
 		return
 	}

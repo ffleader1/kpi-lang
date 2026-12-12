@@ -100,6 +100,8 @@ pub(crate) struct Evaluator<'a> {
     memo_k: HashMap<(String, usize), Memo>,
     pub people: HashMap<&'a str, &'a Person>,
     evid_ok: HashSet<String>,
+    /// Some: ghi lại các tập việc đã tính (explain)
+    pub trace: Option<Vec<crate::explain::TaskSet>>,
 }
 
 impl<'a> Evaluator<'a> {
@@ -108,7 +110,16 @@ impl<'a> Evaluator<'a> {
         for p in &data.people {
             people.insert(p.id.as_str(), p);
         }
-        Evaluator { pkg, data, d, memo_m: HashMap::new(), memo_k: HashMap::new(), people, evid_ok: HashSet::new() }
+        Evaluator { pkg, data, d, memo_m: HashMap::new(), memo_k: HashMap::new(), people, evid_ok: HashSet::new(), trace: None }
+    }
+
+    /// Ghi một tập việc vào vết (mỗi biểu thức một lần).
+    fn record(&mut self, expr: String, ts: &[&'a Task]) {
+        let Some(tr) = self.trace.as_mut() else { return };
+        if tr.iter().any(|s| s.expr == expr) {
+            return;
+        }
+        tr.push(crate::explain::TaskSet { expr, tasks: ts.iter().map(|t| t.code.clone()).collect() });
     }
 
     fn lookup(&self, x: &Expr, c: &Ctx<'a, '_>) -> Option<(&'a Package, DeclRef)> {
@@ -338,7 +349,17 @@ impl<'a> Evaluator<'a> {
                     V::Tasks(t) => t,
                     _ => Vec::new(),
                 };
-                return self.method(&sel.sel.name, ts, n, c);
+                if self.trace.is_some() && sel.sel.name != "where" && matches!(&sel.x, Expr::Ident(id) if id.name == "tasks") {
+                    self.record("tasks".to_string(), &ts);
+                }
+                let r = self.method(&sel.sel.name, ts, n, c);
+                if self.trace.is_some() && sel.sel.name == "where" {
+                    if let Ok(V::Tasks(out)) = &r {
+                        let expr = format!("{}.where({})", expr_string(&sel.x), expr_string(&n.args[0]));
+                        self.record(expr, out);
+                    }
+                }
+                return r;
             }
         }
         let Expr::Ident(id) = &n.fun else {

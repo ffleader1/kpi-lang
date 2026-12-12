@@ -89,6 +89,8 @@ kpil check examples/acme/*.kpil                                            # che
 kpil score examples/acme/*.kpil --data examples/acme/data_2026.yaml        # score
 kpil score … --person lead-plt                                             # one person in detail
 kpil score … --param orgShare=50%                                          # change 60/40 → 50/50 without editing files
+kpil explain … --kpi CriticalOnTime                                       # which tasks a KPI counts (org)
+kpil explain … --kpi Output --person plt-3 --json                          # … for one person
 kpil ir examples/acme/*.kpil --json                                        # intermediate form for other programs
 kpil std nd335                                                             # show a standard-library package
 kpil rules                                                                 # list all checker rules

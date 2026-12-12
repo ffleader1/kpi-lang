@@ -62,14 +62,32 @@ type ParamValue struct {
 
 func fp(v float64) *float64 { return &v }
 
+// reportParams: tham số đã dùng (SPEC §9): của gói chính, rồi của các gói chuẩn đã import,
+// tên kèm bí danh gói ("nd335.mucTruMoiLoi"), theo thứ tự bí danh.
+func reportParams(pkg *Package) []ParamValue {
+	var out []ParamValue
+	for _, p := range pkg.Params {
+		out = append(out, ParamValue{p.Name, p.Raw, p.Overridden})
+	}
+	aliases := make([]string, 0, len(pkg.Imports))
+	for a := range pkg.Imports {
+		aliases = append(aliases, a)
+	}
+	sort.Strings(aliases)
+	for _, a := range aliases {
+		for _, p := range pkg.Imports[a].Params {
+			out = append(out, ParamValue{a + "." + p.Name, p.Raw, p.Overridden})
+		}
+	}
+	return out
+}
+
 // Score chấm toàn bộ: org và từng người theo template khớp.
 func Score(pkg *Package, data *Data) (*Report, *Diags) {
 	d := &Diags{policy: pkg.Policy}
 	e := newEvaluator(pkg, data, d)
 	r := &Report{Package: pkg.Name, Period: data.Period.From.Format("2006-01-02") + " → " + data.Period.To.Format("2006-01-02")}
-	for _, p := range pkg.Params {
-		r.Params = append(r.Params, ParamValue{p.Name, p.Raw, p.Overridden})
-	}
+	r.Params = reportParams(pkg)
 	tasks := data.tasksInPeriod()
 	e.checkData()
 	if pkg.Org != nil {
@@ -234,6 +252,8 @@ func (e *evaluator) evaluate(ev *Eval, s *subject) *EvalResult {
 		parts = append(parts, weighted{p.Weight, pr.Score})
 	}
 	res.Score, res.Coverage = e.aggregate(parts)
+	// làm tròn 12 chữ số: tổng trọng số 0.3+0.2+… ra 0.9999999999999999 thay vì 1
+	res.Coverage = math.Round(res.Coverage*1e12) / 1e12
 	if res.Score != nil && ev.Grading != nil {
 		res.Grade = ev.Grading.GradeOf(*res.Score)
 	}

@@ -80,7 +80,17 @@ kpil check vd.kpil                                   # kiểm tra
 kpil score vd.kpil --data so_lieu.yaml               # chấm điểm một kỳ
 kpil score vd.kpil --data so_lieu.yaml --param tuDanhGia=40%   # đổi 30/70 thành 40/60
 kpil ir vd.kpil --json                               # dạng trung gian cho chương trình khác
+kpil explain vd.kpil --data so_lieu.yaml --kpi ViecDungHan           # các việc KPI tính (tổ chức)
+kpil explain vd.kpil --data so_lieu.yaml --kpi nd335.SoLuong --person cv-01 --json
 ```
+
+`kpil explain` (thư viện: `Explain` / `explain`) liệt kê **các tập việc** mà công thức một KPI dùng
+khi chấm tổ chức (`org`, mặc định) hoặc một người: mỗi `tasks.where(…)` trong công thức, kể cả trong
+các measure tính từ việc, với mã các việc trong tập, theo thứ tự công thức dùng tới; `tasks` là mọi
+việc của kỳ. Dùng đúng bộ tính của `score` (cùng kỳ §11.3, cùng định nghĩa trường việc §7.5), nên số
+việc khớp với giá trị KPI. KPI viết `bídanh.Tên` cho gói chuẩn. Công thức không tính được thì
+`note` ghi lý do. KPI hoặc người không có: lỗi, mã thoát 1. JSON:
+`{"kpi", "subject", "sets": [{"expr", "tasks": [mã việc…]}], "note"?}`.
 
 Ý nghĩa: tổ chức (`org`) được chấm 30% bằng đánh giá tay (tự đánh giá + cấp trên), 70% bằng KPI tính
 tự động từ việc trên dashboard. Mỗi công chức khớp điều kiện `for` được chấm theo khuôn (`template`)
@@ -681,7 +691,9 @@ Khác hệ số được: `--param hanXuLy="2 day"` cho tham số khai báo bằ
 **Tham số của gói chuẩn**: `gói.tên`, ví dụ `--param nd335.mucTruMoiLoi=30%`. Chỉ áp cho lần
 import trong lần chạy đó.
 
-Báo cáo và IR luôn ghi giá trị tham số **đã dùng**, đánh dấu tham số được truyền vào.
+Báo cáo và IR luôn ghi giá trị tham số **đã dùng**, đánh dấu tham số được truyền vào. Danh sách
+`params` của báo cáo gồm tham số của gói, rồi tham số của từng gói chuẩn đã import (theo thứ tự bí
+danh), tên kèm bí danh: `nd335.mucTruMoiLoi`.
 
 ---
 

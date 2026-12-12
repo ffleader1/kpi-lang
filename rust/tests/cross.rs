@@ -166,6 +166,12 @@ fn cross_go_rust() {
     json_cases.push(with("ir", &acme, &[&["--json"][..], &p50[..]].concat()));
     json_cases.push(with("score", &acme, &[&["--json"][..], &acme_data[..], &p50[..]].concat()));
     // Ví dụ cố ý sai.
+    // explain: tổ chức, một người, KPI gói chuẩn không có, người không có (mã thoát + thông báo)
+    json_cases.push(with("explain", &acme, &[&["--json", "--kpi", "CriticalOnTime"][..], &acme_data[..]].concat()));
+    json_cases.push(with("explain", &acme, &[&["--json", "--kpi", "Output", "--person", "plt-3"][..], &acme_data[..]].concat()));
+    exact_cases.push(with("explain", &acme, &[&["--kpi", "Quality", "--person", "plt-4"][..], &acme_data[..]].concat()));
+    exact_cases.push(with("explain", &acme, &[&["--kpi", "Khong"][..], &acme_data[..]].concat()));
+    exact_cases.push(with("explain", &acme, &[&["--kpi", "Output", "--person", "khong"][..], &acme_data[..]].concat()));
     let errs = vec!["examples/errors/errors.kpil".to_string()];
     let syn = vec!["examples/errors/syntax_errors.kpil".to_string()];
     json_cases.push(with("check", &errs, &["--json"]));
