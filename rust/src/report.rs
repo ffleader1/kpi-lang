@@ -2,8 +2,8 @@
 
 use crate::check::pct;
 use crate::data::Data;
-use crate::diag::Diagnostics;
-use crate::eval::{Ctx, Evaluator, Subject, Undef};
+use crate::diag::{Diagnostics, Ref};
+use crate::eval::{undef, Ctx, Evaluator, Subject, Undef};
 use crate::program::{DeclRef, Eval, GradingRef, Package, PartItem};
 use crate::scoring::{level_of_score, score_value};
 use crate::syntax::{Expr, Pos};
@@ -48,6 +48,9 @@ pub struct ItemResult {
     pub weight: f64,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub note: String,
+    /// (v3) note nói về cái gì (như Diagnostic.ref, SPEC §13.1)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note_ref: Option<Ref>,
     /// các số thành phần của công thức (tử số, mẫu số, measure, kế hoạch…), theo thứ tự trong công thức
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub terms: Vec<Term>,
@@ -94,6 +97,9 @@ pub struct WatchResult {
     pub unit: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub note: String,
+    /// (v3) note nói về cái gì (như Diagnostic.ref, SPEC §13.1)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note_ref: Option<Ref>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -110,6 +116,9 @@ pub struct PartResult {
     pub items: Vec<ItemResult>,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub note: String,
+    /// (v3) note nói về cái gì (như Diagnostic.ref, SPEC §13.1)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note_ref: Option<Ref>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -346,15 +355,19 @@ impl<'a> Evaluator<'a> {
                 mode: String::new(),
                 items: Vec::new(),
                 note: String::new(),
+                note_ref: None,
             };
             if let Some(rv) = &p.review {
                 pr.mode = "review".into();
-                let r = self.review_score(rv, s, &p.name, &p.pos);
+                let r = self.review_score(rv, s, &p.name, &p.title, &p.pos);
                 let err = r.as_ref().err().cloned();
                 self.report(&err, &subj);
                 match r {
                     Ok(v) => pr.score = Some(v),
-                    Err(e) => pr.note = e.msg,
+                    Err(e) => {
+                        pr.note = e.msg;
+                        pr.note_ref = e.r#ref;
+                    }
                 }
             } else {
                 pr.mode = "kpis".into();
@@ -374,7 +387,10 @@ impl<'a> Evaluator<'a> {
                     let err = r.as_ref().err().cloned();
                     self.report(&err, &subj);
                     match r {
-                        Err(e) => pr.note = e.msg,
+                        Err(e) => {
+                            pr.note = e.msg;
+                            pr.note_ref = e.r#ref;
+                        }
                         Ok(v) if v.missing() => pr.note = "các KPI trong công thức chưa có điểm".into(),
                         Ok(v) => pr.score = Some(v.n()),
                     }
@@ -388,13 +404,18 @@ impl<'a> Evaluator<'a> {
         for r in &ev.watch {
             let owner = self.pkg.pkg(&r.alias);
             let k = owner.kpi_in(r.id);
-            let mut wr = WatchResult { kpi: k.name.clone(), title: k.title.clone(), value: None, unit: k.unit.to_string(), note: String::new() };
+            let mut wr =
+                WatchResult { kpi: k.name.clone(), title: k.title.clone(), value: None, unit: k.unit.to_string(), note: String::new(), note_ref: None };
             if r.alias.is_some() {
                 wr.kpi = format!("{}.{}", k.pkg, k.name);
             }
             match self.kpi_value(owner, k, s) {
                 Ok(v) => wr.value = Some(v / unit_scale(k.unit.scale)),
-                Err(e) => wr.note = e.msg,
+                Err(e) => {
+                    let e = e.for_kpi(&wr.kpi, &k.title);
+                    wr.note = e.msg;
+                    wr.note_ref = e.r#ref;
+                }
             }
             res.watch.push(wr);
         }
@@ -440,6 +461,7 @@ impl<'a> Evaluator<'a> {
             score: None,
             weight: it.weight,
             note: String::new(),
+            note_ref: None,
             terms: Vec::new(),
             threshold: None,
         };
@@ -451,11 +473,14 @@ impl<'a> Evaluator<'a> {
             return ir;
         }
         if k.mode == "review" {
-            let r = self.review_score(k.review.as_ref().unwrap(), s, &k.name, &it.pos);
+            let r = self.review_score(k.review.as_ref().unwrap(), s, &k.name, &k.title, &it.pos).map_err(|e| e.for_kpi(&ir.kpi, &k.title));
             let err = r.as_ref().err().cloned();
             self.report(&err, subj);
             match r {
-                Err(e) => ir.note = e.msg,
+                Err(e) => {
+                    ir.note = e.msg;
+                    ir.note_ref = e.r#ref;
+                }
                 Ok(v) => ir.score = Some(v),
             }
             return ir;
@@ -465,8 +490,10 @@ impl<'a> Evaluator<'a> {
         let v = match r {
             Ok(v) => v,
             Err(e) => {
+                let e = e.for_kpi(&ir.kpi, &k.title);
                 self.report(&Some(e.clone()), subj);
                 ir.note = e.msg;
+                ir.note_ref = e.r#ref;
                 return ir;
             }
         };
@@ -487,16 +514,20 @@ impl<'a> Evaluator<'a> {
                     match self.target(k, s, &it.pos) {
                         Ok(t) => c.target = Some(t),
                         Err(te) => {
+                            let te = te.for_kpi(&ir.kpi, &k.title);
                             self.report(&Some(te.clone()), subj);
                             ir.note = te.msg;
+                            ir.note_ref = te.r#ref;
                             return ir;
                         }
                     }
                 }
                 match self.eval(k.score_expr.as_ref().unwrap(), &c) {
                     Err(e) => {
+                        let e = e.for_kpi(&ir.kpi, &k.title);
                         self.report(&Some(e.clone()), subj);
                         ir.note = e.msg;
+                        ir.note_ref = e.r#ref;
                         return ir;
                     }
                     Ok(sv) => {
@@ -580,21 +611,19 @@ impl<'a> Evaluator<'a> {
     }
 
     fn target(&self, k: &crate::program::Kpi, s: &Subject<'a>, pos: &Pos) -> Result<f64, Undef> {
+        let tref = || Ref { kind: "target".into(), name: k.name.clone(), title: k.title.clone(), ..Ref::default() };
         let Some(q) = self.data.targets.get(&s.id).and_then(|x| x.get(&k.name)) else {
-            return Err(Undef {
-                code: "DAT02",
-                msg: format!(
-                    "KPI '{}' có target = input nhưng chưa có mục tiêu cho '{}' (targets.{}.{})",
-                    k.name, s.id, s.id, k.name
-                ),
-                pos: pos.clone(),
-            });
+            return Err(undef(
+                "DAT02",
+                format!("KPI '{}' có target = input nhưng chưa có mục tiêu cho '{}' (targets.{}.{})", k.name, s.id, s.id, k.name),
+                pos.clone(),
+            )
+            .with(tref()));
         };
-        self.pkg.units.quantity(&q.raw, &k.unit).map_err(|msg| Undef {
-            code: "DAT01",
-            msg: format!("target của '{}': {}", k.name, msg),
-            pos: self.data.pos(q.line),
-        })
+        self.pkg
+            .units
+            .quantity(&q.raw, &k.unit)
+            .map_err(|msg| undef("DAT01", format!("target của '{}': {}", k.name, msg), self.data.pos(q.line)).with(tref()))
     }
 
     /// Kiểm tra các dòng limit của grading trên những người được xếp loại cùng grading.

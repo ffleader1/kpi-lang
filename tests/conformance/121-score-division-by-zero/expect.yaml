@@ -1,5 +1,8 @@
+desc: 'Mẫu số là số việc bằng 0: ref.kind = tasks'
 diags: []
 data_diags:
 - warning DAT03
+data_refs:
+- DAT03 tasks
 scores:
   org: null

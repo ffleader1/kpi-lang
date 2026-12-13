@@ -1,0 +1,8 @@
+desc: 'Mẫu số là kế hoạch của measure bằng 0: ref chỉ tới measure, field = plan'
+diags: []
+data_diags:
+- warning DAT03
+data_refs:
+- DAT03 measure:soTruong:plan
+scores:
+  org: null

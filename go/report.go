@@ -20,6 +20,8 @@ type ItemResult struct {
 	Score  *float64 `json:"score,omitempty" yaml:"score,omitempty"` // 0..1.2
 	Weight float64  `json:"weight" yaml:"weight"`
 	Note   string   `json:"note,omitempty" yaml:"note,omitempty"`
+	// NoteRef (v3): Note nói về cái gì (như Diagnostic.Ref, SPEC §13.1)
+	NoteRef *Ref `json:"note_ref,omitempty" yaml:"note_ref,omitempty"`
 	// Terms: các số thành phần của công thức (tử số, mẫu số, measure, kế hoạch…), theo thứ tự trong công thức.
 	Terms []Term `json:"terms,omitempty" yaml:"terms,omitempty"`
 	// Threshold: ngưỡng ngay dưới và ngay trên giá trị (chỉ KPI chấm theo levels).
@@ -52,6 +54,8 @@ type WatchResult struct {
 	Value *float64 `json:"value,omitempty" yaml:"value,omitempty"`
 	Unit  string   `json:"unit,omitempty" yaml:"unit,omitempty"`
 	Note  string   `json:"note,omitempty" yaml:"note,omitempty"`
+	// NoteRef (v3): Note nói về cái gì (SPEC §13.1)
+	NoteRef *Ref `json:"note_ref,omitempty" yaml:"note_ref,omitempty"`
 }
 
 type PartResult struct {
@@ -62,6 +66,8 @@ type PartResult struct {
 	Mode   string       `json:"mode" yaml:"mode"` // kpis | score | review
 	Items  []ItemResult `json:"items,omitempty" yaml:"items,omitempty"`
 	Note   string       `json:"note,omitempty" yaml:"note,omitempty"`
+	// NoteRef (v3): Note nói về cái gì (SPEC §13.1)
+	NoteRef *Ref `json:"note_ref,omitempty" yaml:"note_ref,omitempty"`
 }
 
 type EvalResult struct {
@@ -227,7 +233,7 @@ func (e *evaluator) report(err *undef, subj string) {
 		return
 	}
 	e.evidOK[key] = true
-	e.d.add(err.code, err.pos, subj, err.msg, "")
+	e.d.addRef(err.code, err.pos, subj, err.msg, "", err.ref)
 }
 
 func (e *evaluator) evaluate(ev *Eval, s *subject) *EvalResult {
@@ -247,12 +253,12 @@ func (e *evaluator) evaluate(ev *Eval, s *subject) *EvalResult {
 		switch {
 		case p.Review != nil:
 			pr.Mode = "review"
-			v, err := e.reviewScore(p.Review, s, p.Name, p.Pos)
+			v, err := e.reviewScore(p.Review, s, p.Name, p.Title, p.Pos)
 			e.report(err, subj)
 			if err == nil {
 				pr.Score = fp(v)
 			} else {
-				pr.Note = err.msg
+				pr.Note, pr.NoteRef = err.msg, err.ref
 			}
 		default:
 			pr.Mode = "kpis"
@@ -270,7 +276,7 @@ func (e *evaluator) evaluate(ev *Eval, s *subject) *EvalResult {
 				e.report(err, subj)
 				switch {
 				case err != nil:
-					pr.Note = err.msg
+					pr.Note, pr.NoteRef = err.msg, err.ref
 				case v.M:
 					pr.Note = "các KPI trong công thức chưa có điểm"
 				default:
@@ -290,7 +296,8 @@ func (e *evaluator) evaluate(ev *Eval, s *subject) *EvalResult {
 			wr.KPI = k.Pkg + "." + k.Name
 		}
 		if v, err := e.kpiValue(k, s); err != nil {
-			wr.Note = err.msg
+			err = err.forKPI(wr.KPI, k.Title)
+			wr.Note, wr.NoteRef = err.msg, err.ref
 		} else {
 			wr.Value = fp(v / unitScale(k.Unit))
 		}
@@ -339,10 +346,11 @@ func (e *evaluator) scoreItem(it *PartItem, s *subject, subj string) ItemResult 
 		return ir
 	}
 	if k.Mode == "review" {
-		v, err := e.reviewScore(k.Review, s, k.Name, it.Pos)
+		v, err := e.reviewScore(k.Review, s, k.Name, k.Title, it.Pos)
+		err = err.forKPI(ir.KPI, k.Title)
 		e.report(err, subj)
 		if err != nil {
-			ir.Note = err.msg
+			ir.Note, ir.NoteRef = err.msg, err.ref
 			return ir
 		}
 		ir.Score = fp(v)
@@ -351,8 +359,9 @@ func (e *evaluator) scoreItem(it *PartItem, s *subject, subj string) ItemResult 
 	v, err := e.kpiValue(k, s)
 	ir.Terms = e.terms(k, s)
 	if err != nil {
+		err = err.forKPI(ir.KPI, k.Title)
 		e.report(err, subj)
-		ir.Note = err.msg
+		ir.Note, ir.NoteRef = err.msg, err.ref
 		return ir
 	}
 	ir.Value = fp(v / unitScale(k.Unit))
@@ -366,16 +375,18 @@ func (e *evaluator) scoreItem(it *PartItem, s *subject, subj string) ItemResult 
 		if k.TargetInput {
 			t, terr := e.target(k, s, it.Pos)
 			if terr != nil {
+				terr = terr.forKPI(ir.KPI, k.Title)
 				e.report(terr, subj)
-				ir.Note = terr.msg
+				ir.Note, ir.NoteRef = terr.msg, terr.ref
 				return ir
 			}
 			c.target = &t
 		}
 		sv, err := e.eval(k.ScoreExpr, c)
 		if err != nil {
+			err = err.forKPI(ir.KPI, k.Title)
 			e.report(err, subj)
-			ir.Note = err.msg
+			ir.Note, ir.NoteRef = err.msg, err.ref
 			return ir
 		}
 		ir.Score = fp(sv.N)
@@ -492,11 +503,11 @@ func unitScale(u Unit) float64 {
 func (e *evaluator) target(k *KPI, s *subject, pos syntax.Pos) (float64, *undef) {
 	q, ok := e.data.Targets[s.id][k.Name]
 	if !ok {
-		return 0, &undef{"DAT02", fmt.Sprintf("KPI '%s' có target = input nhưng chưa có mục tiêu cho '%s' (targets.%s.%s)", k.Name, s.id, s.id, k.Name), pos}
+		return 0, newUndef("DAT02", fmt.Sprintf("KPI '%s' có target = input nhưng chưa có mục tiêu cho '%s' (targets.%s.%s)", k.Name, s.id, s.id, k.Name), pos).with(&Ref{Kind: "target", Name: k.Name, Title: k.Title})
 	}
 	v, msg := e.pkg.Units.quantity(q.Raw, k.Unit)
 	if msg != "" {
-		return 0, &undef{"DAT01", fmt.Sprintf("target của '%s': %s", k.Name, msg), e.data.pos(q.Line)}
+		return 0, newUndef("DAT01", fmt.Sprintf("target của '%s': %s", k.Name, msg), e.data.pos(q.Line)).with(&Ref{Kind: "target", Name: k.Name, Title: k.Title})
 	}
 	return v, nil
 }

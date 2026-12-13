@@ -3,7 +3,7 @@
 use crate::check::EPS;
 use crate::gofmt::{go_max, go_min};
 use crate::data::{Data, MValue, PeriodValue, Person, Task};
-use crate::diag::Diagnostics;
+use crate::diag::{Diagnostics, Ref};
 use crate::program::{DeclRef, Kpi, Measure, Package, Review};
 use crate::syntax::{expr_string, CallExpr, Expr, Ident, Kind, Pos};
 use crate::units::pct_unit;
@@ -49,10 +49,39 @@ pub(crate) struct Undef {
     pub code: &'static str,
     pub msg: String,
     pub pos: Pos,
+    /// Thứ thiếu / sai (SPEC §13.1); None nếu không chỉ được.
+    pub r#ref: Option<Ref>,
 }
 
-fn undef(code: &'static str, msg: String, pos: Pos) -> Undef {
-    Undef { code, msg, pos }
+pub(crate) fn undef(code: &'static str, msg: String, pos: Pos) -> Undef {
+    Undef { code, msg, pos, r#ref: None }
+}
+
+impl Undef {
+    pub(crate) fn with(mut self, r: Ref) -> Undef {
+        self.r#ref = Some(r);
+        self
+    }
+
+    /// Bản sao có ghi KPI đang chấm vào ref (không sửa bản đã nhớ trong memo).
+    pub(crate) fn for_kpi(&self, name: &str, title: &str) -> Undef {
+        let mut c = self.clone();
+        if let Some(r) = &mut c.r#ref {
+            if r.kpi.is_empty() {
+                r.kpi = name.to_string();
+                r.kpi_title = title.to_string();
+            }
+        }
+        c
+    }
+}
+
+pub(crate) fn measure_ref(m: &Measure, field: &str) -> Ref {
+    Ref { kind: "measure".into(), name: m.name.clone(), title: m.title.clone(), field: field.to_string(), ..Ref::default() }
+}
+
+fn kind_ref(kind: &str) -> Ref {
+    Ref { kind: kind.into(), ..Ref::default() }
 }
 
 type R<'a> = Result<V<'a>, Undef>;
@@ -140,6 +169,32 @@ impl<'a> Evaluator<'a> {
             }
             _ => None,
         }
+    }
+
+    /// Mẫu số bằng 0 là gì — tập việc, một measure (số thực tế hay kế hoạch), hay biểu thức khác.
+    fn divisor_ref(&self, y: &Expr, c: &Ctx<'a, '_>) -> Ref {
+        let mut y = y;
+        while let Expr::Paren(p) = y {
+            y = &p.x;
+        }
+        if let Expr::Call(call) = y {
+            if let Expr::Ident(id) = &call.fun {
+                if (id.name == "plan" || id.name == "prev") && call.args.len() == 1 {
+                    if let Some((p, DeclRef::Measure(i))) = self.lookup(&call.args[0], c) {
+                        return measure_ref(&p.measures[i], &id.name);
+                    }
+                }
+            }
+            if let Expr::Selector(sel) = &call.fun {
+                if matches!(sel.sel.name.as_str(), "count" | "sum" | "mean" | "min" | "max") {
+                    return kind_ref("tasks");
+                }
+            }
+        }
+        if let Some((p, DeclRef::Measure(i))) = self.lookup(y, c) {
+            return measure_ref(&p.measures[i], "actual");
+        }
+        Ref { kind: "expr".into(), name: expr_string(y), ..Ref::default() }
     }
 
     /// Tính một biểu thức đã qua kiểm tra kiểu.
@@ -309,7 +364,8 @@ impl<'a> Evaluator<'a> {
             Kind::Mul => V::Num(l.n() * r.n()),
             Kind::Quo => {
                 if r.n() == 0.0 {
-                    return Err(undef("DAT03", format!("chia cho 0 ('{}' bằng 0)", expr_string(&n.y)), n.op_pos.clone()));
+                    return Err(undef("DAT03", format!("chia cho 0 ('{}' bằng 0)", expr_string(&n.y)), n.op_pos.clone())
+                        .with(self.divisor_ref(&n.y, c)));
                 }
                 V::Num(l.n() / r.n())
             }
@@ -446,7 +502,7 @@ impl<'a> Evaluator<'a> {
             _ => {}
         }
         if ts.is_empty() && name != "sum" {
-            return Err(undef("DAT03", format!("tập việc rỗng nên không có {}", name), n.lparen.clone()));
+            return Err(undef("DAT03", format!("tập việc rỗng nên không có {}", name), n.lparen.clone()).with(kind_ref("tasks")));
         }
         let mut xs = Vec::new();
         for t in ts {
@@ -497,7 +553,8 @@ impl<'a> Evaluator<'a> {
             _ => "kỳ trước",
         };
         let Some(mv) = mv else {
-            return Err(undef("DAT02", format!("thiếu số liệu {} của measure '{}' ({}.{})", lbl, m.name, where_, m.name), m.pos.clone()));
+            return Err(undef("DAT02", format!("thiếu số liệu {} của measure '{}' ({}.{})", lbl, m.name, where_, m.name), m.pos.clone())
+                .with(measure_ref(m, field)));
         };
         if !mv.periods.is_empty() && field != "prev" {
             return self.measure_periods(m, mv, field, &where_, lbl);
@@ -508,7 +565,8 @@ impl<'a> Evaluator<'a> {
                 "DAT04",
                 format!("measure '{}' bắt buộc có minh chứng nhưng {} chưa có evidence", m.name, key),
                 self.data.pos(mv.line),
-            ));
+            )
+            .with(measure_ref(m, field)));
         }
         let q = match field {
             "actual" => &mv.actual,
@@ -520,12 +578,13 @@ impl<'a> Evaluator<'a> {
                 "DAT02",
                 format!("thiếu số liệu {} của measure '{}' ({}.{}.{})", lbl, m.name, where_, m.name, field),
                 self.data.pos(mv.line),
-            ));
+            )
+            .with(measure_ref(m, field)));
         };
         self.pkg
             .units
             .quantity(&q.raw, &m.unit)
-            .map_err(|msg| undef("DAT01", format!("measure '{}' ({}): {}", m.name, field, msg), self.data.pos(q.line)))
+            .map_err(|msg| undef("DAT01", format!("measure '{}' ({}): {}", m.name, field, msg), self.data.pos(q.line)).with(measure_ref(m, field)))
     }
 
     /// Số của measure nhập tay ghi theo từng kỳ con (periods), gộp theo agg: last = kỳ cuối danh sách,
@@ -548,10 +607,12 @@ impl<'a> Evaluator<'a> {
                         m.name, pv.period, where_, m.name
                     ),
                     self.data.pos(pv.line),
-                ));
+                )
+                .with(Ref { period: pv.period.clone(), ..measure_ref(m, field) }));
             }
             let v = self.pkg.units.quantity(&q.raw, &m.unit).map_err(|msg| {
                 undef("DAT01", format!("measure '{}' kỳ {} ({}): {}", m.name, pv.period, field, msg), self.data.pos(q.line))
+                    .with(Ref { period: pv.period.clone(), ..measure_ref(m, field) })
             })?;
             xs.push(v);
         }
@@ -560,7 +621,8 @@ impl<'a> Evaluator<'a> {
                 "DAT02",
                 format!("thiếu số liệu {} của measure '{}' ({}.{}.periods)", lbl, m.name, where_, m.name),
                 self.data.pos(mv.line),
-            ));
+            )
+            .with(measure_ref(m, field)));
         }
         Ok(match m.agg.as_str() {
             "sum" | "mean" => {
@@ -597,7 +659,8 @@ impl<'a> Evaluator<'a> {
     }
 
     /// Điểm chấm tay = Σ tỷ lệ × điểm của từng bên.
-    pub fn review_score(&mut self, r: &Review, s: &Subject<'a>, item: &str, pos: &Pos) -> Result<f64, Undef> {
+    pub fn review_score(&mut self, r: &Review, s: &Subject<'a>, item: &str, title: &str, pos: &Pos) -> Result<f64, Undef> {
+        let rref = |f: &str| Ref { kind: "review".into(), name: item.to_string(), title: title.to_string(), field: f.to_string(), ..Ref::default() };
         let got = self.data.reviews.get(&s.id).and_then(|x| x.get(item));
         let mut total = 0.0;
         let mut missing = Vec::new();
@@ -610,9 +673,10 @@ impl<'a> Evaluator<'a> {
                 .pkg
                 .units
                 .quantity(&q.raw, &pct_unit())
-                .map_err(|msg| undef("DAT01", format!("điểm {} của '{}': {}", role, item, msg), self.data.pos(q.line)))?;
+                .map_err(|msg| undef("DAT01", format!("điểm {} của '{}': {}", role, item, msg), self.data.pos(q.line)).with(rref(role)))?;
             if v < 0.0 || v > 1.2 + EPS {
-                return Err(undef("DAT01", format!("điểm {} của '{}' = {} nằm ngoài 0%–120%", role, item, q.raw), self.data.pos(q.line)));
+                return Err(undef("DAT01", format!("điểm {} của '{}' = {} nằm ngoài 0%–120%", role, item, q.raw), self.data.pos(q.line))
+                    .with(rref(role)));
             }
             total += r.weights[role] * v;
         }
@@ -621,7 +685,8 @@ impl<'a> Evaluator<'a> {
                 "DAT02",
                 format!("chưa có điểm đánh giá {} cho '{}' (reviews.{}.{})", missing.join(", "), item, s.id, item),
                 pos.clone(),
-            ));
+            )
+            .with(rref(&missing.join(", "))));
         }
         Ok(total)
     }
@@ -633,7 +698,7 @@ impl<'a> Evaluator<'a> {
         if !self.evid_ok.insert(key) {
             return;
         }
-        self.d.add(err.code, err.pos.clone(), subj, &err.msg, "");
+        self.d.add_ref(err.code, err.pos.clone(), subj, &err.msg, "", err.r#ref.clone());
     }
 }
 

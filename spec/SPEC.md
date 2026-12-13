@@ -5,7 +5,8 @@
 > dõi `watch` (§6.7); tham số có/không `true | false` (§6.1); trường `proof` của việc (§7.5); gộp số
 > nhiều kỳ `agg` + `periods` (§6.5, §11); IR v3 có `docs`, `formula_words`, `what`, `basis`, `watch`
 > (§12); báo cáo có `terms`, `threshold`, `watch` (§12.1); việc xong thiếu ngày xong là cảnh báo
-> `DAT06` (trước là `DAT01`). Bộ KPI và số liệu viết cho phiên bản 2 vẫn đọc và chấm như cũ.
+> `DAT06` (trước là `DAT01`); chẩn đoán số liệu và ghi chú khi chấm có `ref` chỉ ra thiếu cái gì,
+> kèm tiêu đề (§13.1). Bộ KPI và số liệu viết cho phiên bản 2 vẫn đọc và chấm như cũ.
 
 KPIL (*KPI Language*) là ngôn ngữ để **viết ra** một bộ chỉ tiêu (KPI) cùng **cách tính điểm**, rồi
 cho máy **kiểm chứng** bộ chỉ tiêu ấy có nhất quán không, giống tinh thần Lean: viết đặc tả trước,
@@ -914,7 +915,10 @@ Thêm ở v3 (mọi khóa mới đều **có thể vắng**, chương trình đ�
     **>** giá trị, mỗi cái `{value, level_name}` — `value` theo đơn vị hiển thị, `level_name` là mức
     mà ngưỡng đó mở ra theo chiều tích cực. Ở mức thấp nhất thì không có `below` (KPI `up`), ở mức
     cao nhất không có `above`.
-- Mỗi org/người: `watch: [{kpi, title, value, unit, note}]` — chỉ báo theo dõi (§6.7), không vào điểm.
+- Mỗi org/người: `watch: [{kpi, title, value, unit, note, note_ref}]` — chỉ báo theo dõi (§6.7), không vào điểm.
+- KPI (`parts[].items[]`), part và chỉ báo theo dõi không tính được có `note` (thông báo) và
+  `note_ref` (§13.1): cùng nội dung với chẩn đoán đã gây ra nó.
+- `issues[]`: mỗi chẩn đoán số liệu có thể có `ref` (§13.1).
 
 ### 12.2 Công thức bằng lời
 
@@ -1001,6 +1005,39 @@ Nhóm mã: `SYN` cú pháp · `PKG` gói · `REF` tên · `TYP` kiểu · `CTX` 
 thuộc tính · `FRQ` tần suất · `TPL` template · `QUA` chấm tay · `USE` không dùng · `DOC` mô tả, căn cứ · `DAT` số liệu ·
 `QTA` hạn mức xếp loại · `CAP` trần xếp loại. Mã `DAT`, `TPL02`, `QTA01`, `CAP01` chỉ xuất hiện
 khi chấm điểm (`kpil score`).
+
+### 13.1 `ref`: chẩn đoán số liệu nói tới cái gì (v3)
+
+`message` viết cho người lập bộ KPI (có tên kỹ thuật, đường dẫn trong tệp số liệu). Chương trình
+nhúng (dashboard) cần biết **thiếu cái gì** để tự viết lại bằng lời của mình và chỉ chỗ sửa, nên
+chẩn đoán `DAT01`–`DAT04` lúc chấm có thêm `ref` (JSON/YAML), **không** phải tách chữ trong
+`message`. Ghi chú của KPI, part, chỉ báo theo dõi không tính được có cùng nội dung ở `note_ref`.
+
+| Khóa | Ý nghĩa |
+|---|---|
+| `kind` | `measure` · `review` · `target` · `tasks` · `expr` |
+| `name` | `measure`: tên measure (như trong `measures:` của số liệu); `review`: tên part hoặc KPI chấm tay; `target`: tên KPI; `expr`: biểu thức (như trong `message`) |
+| `title` | tiêu đề của measure / part / KPI đó (tiếng Việt, như trong mã KPIL); trống nếu không khai báo tiêu đề |
+| `field` | `measure`: `actual` · `plan` · `prev` (số nào thiếu / sai); `review`: các vai trò thiếu hoặc sai, cách nhau `, ` (vd `self, superior`) |
+| `period` | `measure` ghi theo kỳ (`periods`): kỳ thiếu minh chứng hoặc có số sai |
+| `kpi`, `kpi_title` | KPI đang chấm khi gặp chẩn đoán (KPI đầu tiên nếu nhiều KPI cùng gặp, vì mỗi chẩn đoán chỉ báo một lần mỗi chủ thể); KPI gói chuẩn ghi `bídanh.Tên` |
+
+Khóa trống thì không ghi. Khi nào có `ref`:
+
+| Mã | Trường hợp | `ref` |
+|---|---|---|
+| `DAT02` | thiếu số của measure nhập tay | `{kind: measure, name, title, field}` |
+| `DAT04` | thiếu minh chứng bắt buộc | `{kind: measure, name, title, field[, period]}` |
+| `DAT01` | số của measure đọc không được / sai đơn vị | `{kind: measure, name, title, field[, period]}` |
+| `DAT02` | thiếu điểm chấm tay | `{kind: review, name, title, field}` (`field` = vai trò thiếu) |
+| `DAT01` | điểm chấm tay sai / ngoài 0%–120% | `{kind: review, name, title, field}` (`field` = vai trò) |
+| `DAT02`, `DAT01` | `target = input` thiếu / sai mục tiêu | `{kind: target, name, title}` |
+| `DAT03` | chia cho 0 mà mẫu số là phép tính trên tập việc (`count/sum/mean/min/max`) | `{kind: tasks}` — chưa có việc nào để tính |
+| `DAT03` | chia cho 0 mà mẫu số là measure `m` hoặc `plan(m)` / `prev(m)` | `{kind: measure, name, title, field}` |
+| `DAT03` | chia cho 0, mẫu số là biểu thức khác | `{kind: expr, name: biểu thức}` |
+| `DAT03` | `mean/min/max` trên tập việc rỗng | `{kind: tasks}` |
+
+Các chẩn đoán khác không có `ref`. Kèm mọi `ref` lúc chấm một KPI là `kpi`, `kpi_title` của KPI đó.
 
 ---
 

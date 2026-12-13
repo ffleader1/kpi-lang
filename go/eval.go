@@ -25,6 +25,57 @@ type undef struct {
 	code string // DAT02 thiếu số liệu | DAT03 không tính được | DAT04 thiếu minh chứng | DAT01 số liệu sai
 	msg  string
 	pos  syntax.Pos
+	ref  *Ref // thứ thiếu / sai (SPEC §13.1); nil nếu không chỉ được
+}
+
+func newUndef(code, msg string, pos syntax.Pos) *undef { return &undef{code: code, msg: msg, pos: pos} }
+
+func (u *undef) with(r *Ref) *undef { u.ref = r; return u }
+
+// forKPI: bản sao của u có ghi KPI đang chấm vào ref (không sửa bản đã nhớ trong memo).
+func (u *undef) forKPI(name, title string) *undef {
+	if u == nil || u.ref == nil {
+		return u
+	}
+	r := *u.ref
+	if r.KPI == "" {
+		r.KPI, r.KPITitle = name, title
+	}
+	c := *u
+	c.ref = &r
+	return &c
+}
+
+func measureRef(m *Measure, field string) *Ref {
+	return &Ref{Kind: "measure", Name: m.Name, Title: m.Title, Field: field}
+}
+
+// divisorRef: mẫu số bằng 0 là gì — tập việc, một measure (số thực tế hay kế hoạch), hay biểu thức khác.
+func (e *evaluator) divisorRef(y syntax.Expr, c *ectx) *Ref {
+	for {
+		p, ok := y.(*syntax.ParenExpr)
+		if !ok {
+			break
+		}
+		y = p.X
+	}
+	if call, ok := y.(*syntax.CallExpr); ok {
+		if id, ok := call.Fun.(*syntax.Ident); ok && (id.Name == "plan" || id.Name == "prev") && len(call.Args) == 1 {
+			if m, ok := e.lookup(call.Args[0], c).(*Measure); ok {
+				return measureRef(m, id.Name)
+			}
+		}
+		if sel, ok := call.Fun.(*syntax.SelectorExpr); ok {
+			switch sel.Sel.Name {
+			case "count", "sum", "mean", "min", "max":
+				return &Ref{Kind: "tasks"}
+			}
+		}
+	}
+	if m, ok := e.lookup(y, c).(*Measure); ok {
+		return measureRef(m, "actual")
+	}
+	return &Ref{Kind: "expr", Name: syntax.ExprString(y)}
 }
 
 func (u *undef) Error() string { return u.msg }
@@ -153,7 +204,7 @@ func (e *evaluator) eval(x syntax.Expr, c *ectx) (Value, *undef) {
 	case *syntax.CallExpr:
 		return e.call(n, c)
 	}
-	return Value{}, &undef{"DAT03", "biểu thức không tính được", x.Start()}
+	return Value{}, newUndef("DAT03", "biểu thức không tính được", x.Start())
 }
 
 func (e *evaluator) ident(n *syntax.Ident, c *ectx) (Value, *undef) {
@@ -222,7 +273,7 @@ func (e *evaluator) decl(d any, at syntax.Expr, c *ectx) (Value, *undef) {
 		x, err := e.kpiValue(v, c.sub)
 		return numV(x), err
 	}
-	return Value{}, &undef{"DAT03", fmt.Sprintf("'%s' không tính được", syntax.ExprString(at)), at.Start()}
+	return Value{}, newUndef("DAT03", fmt.Sprintf("'%s' không tính được", syntax.ExprString(at)), at.Start())
 }
 
 func (e *evaluator) taskField(t *Task, name string, s *subject) (Value, bool) {
@@ -338,7 +389,7 @@ func (e *evaluator) binary(n *syntax.BinaryExpr, c *ectx) (Value, *undef) {
 		return numV(l.N * r.N), nil
 	case syntax.QUO:
 		if r.N == 0 {
-			return Value{}, &undef{"DAT03", fmt.Sprintf("chia cho 0 ('%s' bằng 0)", syntax.ExprString(n.Y)), n.OpPos}
+			return Value{}, newUndef("DAT03", fmt.Sprintf("chia cho 0 ('%s' bằng 0)", syntax.ExprString(n.Y)), n.OpPos).with(e.divisorRef(n.Y, c))
 		}
 		return numV(l.N / r.N), nil
 	case syntax.LSS:
@@ -371,7 +422,7 @@ func (e *evaluator) binary(n *syntax.BinaryExpr, c *ectx) (Value, *undef) {
 		}
 		return boolV(false), nil
 	}
-	return Value{}, &undef{"DAT03", "phép tính không hỗ trợ", n.OpPos}
+	return Value{}, newUndef("DAT03", "phép tính không hỗ trợ", n.OpPos)
 }
 
 func (e *evaluator) call(n *syntax.CallExpr, c *ectx) (Value, *undef) {
@@ -452,7 +503,7 @@ func (e *evaluator) call(n *syntax.CallExpr, c *ectx) (Value, *undef) {
 	case "clamp":
 		return numV(math.Max(xs[1], math.Min(xs[2], xs[0]))), nil
 	}
-	return Value{}, &undef{"DAT03", "hàm không hỗ trợ: " + id.Name, id.Pos}
+	return Value{}, newUndef("DAT03", "hàm không hỗ trợ: "+id.Name, id.Pos)
 }
 
 func (e *evaluator) method(name string, ts []*Task, n *syntax.CallExpr, c *ectx) (Value, *undef) {
@@ -474,7 +525,7 @@ func (e *evaluator) method(name string, ts []*Task, n *syntax.CallExpr, c *ectx)
 		return numV(float64(len(ts))), nil
 	}
 	if len(ts) == 0 && name != "sum" {
-		return Value{}, &undef{"DAT03", fmt.Sprintf("tập việc rỗng nên không có %s", name), n.Lparen}
+		return Value{}, newUndef("DAT03", fmt.Sprintf("tập việc rỗng nên không có %s", name), n.Lparen).with(&Ref{Kind: "tasks"})
 	}
 	var xs []float64
 	for _, t := range ts {
@@ -502,14 +553,14 @@ func (e *evaluator) method(name string, ts []*Task, n *syntax.CallExpr, c *ectx)
 	case "max":
 		return numV(slices.Max(xs)), nil
 	}
-	return Value{}, &undef{"DAT03", "phương thức không hỗ trợ: " + name, n.Lparen}
+	return Value{}, newUndef("DAT03", "phương thức không hỗ trợ: "+name, n.Lparen)
 }
 
 // measure: giá trị của một measure cho đối tượng (field: actual | plan | prev).
 func (e *evaluator) measure(m *Measure, s *subject, field string) (float64, *undef) {
 	if m.From != nil {
 		if field != "actual" {
-			return 0, &undef{"DAT03", "measure tính từ việc không có " + field, m.Pos}
+			return 0, newUndef("DAT03", "measure tính từ việc không có "+field, m.Pos)
 		}
 		if mm, ok := e.memoM[s.id][m]; ok {
 			return mm.v, mm.err
@@ -525,7 +576,7 @@ func (e *evaluator) measure(m *Measure, s *subject, field string) (float64, *und
 	where := "measures"
 	if m.Scope == "person" {
 		if s.person == nil {
-			return 0, &undef{"DAT03", fmt.Sprintf("measure '%s' là số của từng người, không có cho tổ chức", m.Name), m.Pos}
+			return 0, newUndef("DAT03", fmt.Sprintf("measure '%s' là số của từng người, không có cho tổ chức", m.Name), m.Pos)
 		}
 		mv = e.data.PersonMeasures[s.person.ID][m.Name]
 		where = "person_measures." + s.person.ID
@@ -534,14 +585,14 @@ func (e *evaluator) measure(m *Measure, s *subject, field string) (float64, *und
 	}
 	lbl := map[string]string{"actual": "thực tế", "plan": "kế hoạch", "prev": "kỳ trước"}[field]
 	if mv == nil {
-		return 0, &undef{"DAT02", fmt.Sprintf("thiếu số liệu %s của measure '%s' (%s.%s)", lbl, m.Name, where, m.Name), m.Pos}
+		return 0, newUndef("DAT02", fmt.Sprintf("thiếu số liệu %s của measure '%s' (%s.%s)", lbl, m.Name, where, m.Name), m.Pos).with(measureRef(m, field))
 	}
 	if len(mv.Periods) > 0 && field != "prev" {
 		return e.measurePeriods(m, mv, field, where, lbl)
 	}
 	if m.Evidence == "required" && mv.Evidence == "" {
 		key := where + "." + m.Name
-		return 0, &undef{"DAT04", fmt.Sprintf("measure '%s' bắt buộc có minh chứng nhưng %s chưa có evidence", m.Name, key), e.data.pos(mv.Line)}
+		return 0, newUndef("DAT04", fmt.Sprintf("measure '%s' bắt buộc có minh chứng nhưng %s chưa có evidence", m.Name, key), e.data.pos(mv.Line)).with(measureRef(m, field))
 	}
 	var q *Q
 	switch field {
@@ -553,11 +604,11 @@ func (e *evaluator) measure(m *Measure, s *subject, field string) (float64, *und
 		q = mv.Prev
 	}
 	if q == nil {
-		return 0, &undef{"DAT02", fmt.Sprintf("thiếu số liệu %s của measure '%s' (%s.%s.%s)", lbl, m.Name, where, m.Name, field), e.data.pos(mv.Line)}
+		return 0, newUndef("DAT02", fmt.Sprintf("thiếu số liệu %s của measure '%s' (%s.%s.%s)", lbl, m.Name, where, m.Name, field), e.data.pos(mv.Line)).with(measureRef(m, field))
 	}
 	v, msg := e.pkg.Units.quantity(q.Raw, m.Unit)
 	if msg != "" {
-		return 0, &undef{"DAT01", fmt.Sprintf("measure '%s' (%s): %s", m.Name, field, msg), e.data.pos(q.Line)}
+		return 0, newUndef("DAT01", fmt.Sprintf("measure '%s' (%s): %s", m.Name, field, msg), e.data.pos(q.Line)).with(measureRef(m, field))
 	}
 	return v, nil
 }
@@ -582,16 +633,20 @@ func (e *evaluator) measurePeriods(m *Measure, mv *MValue, field, where, lbl str
 			q = pv.Plan
 		}
 		if m.Evidence == "required" && pv.Evidence == "" {
-			return 0, &undef{"DAT04", fmt.Sprintf("measure '%s' bắt buộc có minh chứng nhưng kỳ %s (%s.%s.periods) chưa có evidence", m.Name, pv.Period, where, m.Name), e.data.pos(pv.Line)}
+			r := measureRef(m, field)
+			r.Period = pv.Period
+			return 0, newUndef("DAT04", fmt.Sprintf("measure '%s' bắt buộc có minh chứng nhưng kỳ %s (%s.%s.periods) chưa có evidence", m.Name, pv.Period, where, m.Name), e.data.pos(pv.Line)).with(r)
 		}
 		v, msg := e.pkg.Units.quantity(q.Raw, m.Unit)
 		if msg != "" {
-			return 0, &undef{"DAT01", fmt.Sprintf("measure '%s' kỳ %s (%s): %s", m.Name, pv.Period, field, msg), e.data.pos(q.Line)}
+			r := measureRef(m, field)
+			r.Period = pv.Period
+			return 0, newUndef("DAT01", fmt.Sprintf("measure '%s' kỳ %s (%s): %s", m.Name, pv.Period, field, msg), e.data.pos(q.Line)).with(r)
 		}
 		xs = append(xs, v)
 	}
 	if len(xs) == 0 {
-		return 0, &undef{"DAT02", fmt.Sprintf("thiếu số liệu %s của measure '%s' (%s.%s.periods)", lbl, m.Name, where, m.Name), e.data.pos(mv.Line)}
+		return 0, newUndef("DAT02", fmt.Sprintf("thiếu số liệu %s của measure '%s' (%s.%s.periods)", lbl, m.Name, where, m.Name), e.data.pos(mv.Line)).with(measureRef(m, field))
 	}
 	switch m.Agg {
 	case "sum", "mean":
@@ -624,7 +679,8 @@ func (e *evaluator) kpiValue(k *KPI, s *subject) (float64, *undef) {
 }
 
 // reviewScore: điểm chấm tay = Σ tỷ lệ × điểm của từng bên.
-func (e *evaluator) reviewScore(r *Review, s *subject, item string, pos syntax.Pos) (float64, *undef) {
+func (e *evaluator) reviewScore(r *Review, s *subject, item, title string, pos syntax.Pos) (float64, *undef) {
+	ref := func(f string) *Ref { return &Ref{Kind: "review", Name: item, Title: title, Field: f} }
 	got := e.data.Reviews[s.id][item]
 	total := 0.0
 	var missing []string
@@ -636,15 +692,15 @@ func (e *evaluator) reviewScore(r *Review, s *subject, item string, pos syntax.P
 		}
 		v, msg := e.pkg.Units.quantity(q.Raw, builtinUnits["pct"])
 		if msg != "" {
-			return 0, &undef{"DAT01", fmt.Sprintf("điểm %s của '%s': %s", role, item, msg), e.data.pos(q.Line)}
+			return 0, newUndef("DAT01", fmt.Sprintf("điểm %s của '%s': %s", role, item, msg), e.data.pos(q.Line)).with(ref(role))
 		}
 		if v < 0 || v > 1.2+eps {
-			return 0, &undef{"DAT01", fmt.Sprintf("điểm %s của '%s' = %s nằm ngoài 0%%–120%%", role, item, q.Raw), e.data.pos(q.Line)}
+			return 0, newUndef("DAT01", fmt.Sprintf("điểm %s của '%s' = %s nằm ngoài 0%%–120%%", role, item, q.Raw), e.data.pos(q.Line)).with(ref(role))
 		}
 		total += r.Weights[role] * v
 	}
 	if len(missing) > 0 {
-		return 0, &undef{"DAT02", fmt.Sprintf("chưa có điểm đánh giá %s cho '%s' (reviews.%s.%s)", strings.Join(missing, ", "), item, s.id, item), pos}
+		return 0, newUndef("DAT02", fmt.Sprintf("chưa có điểm đánh giá %s cho '%s' (reviews.%s.%s)", strings.Join(missing, ", "), item, s.id, item), pos).with(ref(strings.Join(missing, ", ")))
 	}
 	return total, nil
 }

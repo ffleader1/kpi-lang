@@ -2,6 +2,8 @@ desc: 'Thiếu điểm đánh giá: part bị loại, tổng chia lại trên ph
 diags: []
 data_diags:
 - error DAT02
+data_refs:
+- DAT02 review:b:self, superior
 scores:
   org: 0.75
 parts:

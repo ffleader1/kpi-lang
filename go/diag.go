@@ -67,6 +67,26 @@ type Diagnostic struct {
 	Subject  string     `json:"subject,omitempty" yaml:"subject,omitempty"`
 	Message  string     `json:"message" yaml:"message"`
 	Hint     string     `json:"hint,omitempty" yaml:"hint,omitempty"`
+	// Ref (v3): chẩn đoán số liệu khi chấm (DAT01–DAT04) chỉ tới cái gì, để chương trình nhúng
+	// tự viết lại bằng lời và chỉ chỗ sửa mà không phải tách chữ trong message. Xem SPEC §13.1.
+	Ref *Ref `json:"ref,omitempty" yaml:"ref,omitempty"`
+}
+
+// Ref: thứ mà một chẩn đoán số liệu (hoặc ghi chú của một KPI khi chấm) nói tới.
+type Ref struct {
+	// measure | review | target | tasks | expr
+	Kind string `json:"kind" yaml:"kind"`
+	// measure: tên measure; review: tên part hoặc KPI chấm tay; target: tên KPI; expr: biểu thức
+	Name string `json:"name,omitempty" yaml:"name,omitempty"`
+	// tiêu đề (tiếng Việt) của measure / part / KPI đó
+	Title string `json:"title,omitempty" yaml:"title,omitempty"`
+	// measure: actual | plan | prev; review: các vai trò thiếu hoặc sai ("self, superior")
+	Field string `json:"field,omitempty" yaml:"field,omitempty"`
+	// measure ghi theo kỳ: kỳ thiếu minh chứng hoặc số sai
+	Period string `json:"period,omitempty" yaml:"period,omitempty"`
+	// KPI đang chấm khi gặp (KPI đầu tiên, nếu nhiều KPI cùng gặp một chẩn đoán)
+	KPI      string `json:"kpi,omitempty" yaml:"kpi,omitempty"`
+	KPITitle string `json:"kpi_title,omitempty" yaml:"kpi_title,omitempty"`
 }
 
 func (d Diagnostic) String() string {
@@ -98,6 +118,10 @@ type Diags struct {
 }
 
 func (d *Diags) add(code string, pos syntax.Pos, subject, msg, hint string) {
+	d.addRef(code, pos, subject, msg, hint, nil)
+}
+
+func (d *Diags) addRef(code string, pos syntax.Pos, subject, msg, hint string, ref *Ref) {
 	sev := Error
 	r, ok := ruleByCode[code]
 	if ok {
@@ -111,7 +135,7 @@ func (d *Diags) add(code string, pos syntax.Pos, subject, msg, hint string) {
 	if sev == Off {
 		return
 	}
-	d.List = append(d.List, Diagnostic{Code: code, Severity: sev, Sev: sev.Key(), Pos: pos, Subject: subject, Message: msg, Hint: hint})
+	d.List = append(d.List, Diagnostic{Code: code, Severity: sev, Sev: sev.Key(), Pos: pos, Subject: subject, Message: msg, Hint: hint, Ref: ref})
 }
 
 // Count đếm số chẩn đoán ở một mức.

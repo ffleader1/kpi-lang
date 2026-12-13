@@ -38,9 +38,10 @@ BASE = G + "\n" + K + "\n" + ORG
 
 cases = []
 def case(name, src, diags=(), desc="", data=None, data_diags=None, scores=None, grades=None,
-         items=None, parts=None, params=None, files=None, raw=False):
+         items=None, parts=None, params=None, files=None, raw=False, data_refs=None):
     cases.append(dict(name=name, src=src, diags=list(diags), desc=desc, data=data, data_diags=data_diags,
-                      scores=scores, grades=grades, items=items, parts=parts, params=params, files=files, raw=raw))
+                      scores=scores, grades=grades, items=items, parts=parts, params=params, files=files, raw=raw,
+                      data_refs=data_refs))
 
 def P(body):
     """Thêm dòng package ở đầu; dòng 2 của tệp là dòng đầu của body."""
@@ -879,6 +880,7 @@ org O {
 	part b 30% { review = {self: 40%, superior: 60%} }
 }
 '''), [], data=D(T4), data_diags=["error DAT02"], scores={"org": 0.75}, parts={"org/b": None},
+     data_refs=["DAT02 review:b:self, superior"],
      desc="Thiếu điểm đánh giá: part bị loại, tổng chia lại trên phần còn lại")
 case("score-nd335-person", P('import "kpil/nd335"\n' + '''
 template CV for title == "CV" {
@@ -964,7 +966,8 @@ kpi K {
 	formula = soTruong / plan(soTruong)
 	score = min(value, 120%)
 }
-''' + G + "\n" + ORG), [], data=D(""), data_diags=["error DAT02"], scores={"org": None})
+''' + G + "\n" + ORG), [], data=D(""), data_diags=["error DAT02"], scores={"org": None},
+     data_refs=["DAT02 measure:soTruong:actual"])
 case("score-evidence-required", P('''
 measure soTruong task {
 	from = input
@@ -979,7 +982,8 @@ kpi K {
 ''' + G + "\n" + ORG), [], data=D("", '''
 measures:
   soTruong: {actual: 90, plan: 100}
-'''), data_diags=["error DAT04"], scores={"org": None}, desc="Thiếu minh chứng bắt buộc: số không được tính")
+'''), data_diags=["error DAT04"], scores={"org": None}, data_refs=["DAT04 measure:soTruong:actual"],
+     desc="Thiếu minh chứng bắt buộc: số không được tính")
 case("score-evidence-given", P('''
 measure soTruong task {
 	from = input
@@ -995,7 +999,8 @@ kpi K {
 measures:
   soTruong: {actual: 90, plan: 100, evidence: "gs://bucket/2026/truong.pdf"}
 '''), data_diags=[], scores={"org": 0.9})
-case("score-division-by-zero", P(BASE), [], data=D(""), data_diags=["warning DAT03"], scores={"org": None})
+case("score-division-by-zero", P(BASE), [], data=D(""), data_diags=["warning DAT03"], scores={"org": None},
+     data_refs=["DAT03 tasks"], desc="Mẫu số là số việc bằng 0: ref.kind = tasks")
 case("score-unknown-measure-in-data", P(BASE), [], data=D(T4, '''
 measures:
   khongCo: 5
@@ -1027,7 +1032,8 @@ kpi K {
 ''' + G + "\n" + ORG), [], data=D("", '''
 measures:
   tien: {actual: "45 hour", plan: "5e9 VND"}
-'''), data_diags=["error DAT01"], scores={"org": None})
+'''), data_diags=["error DAT01"], scores={"org": None},
+     data_refs=["DAT01 measure:tien:actual"])
 case("score-capped-by-org", P(G + "\n" + K + "\n" + ORG + '''
 template T for title == "TP" {
 	grading = G
@@ -1458,6 +1464,23 @@ case("measure-agg-evidence", P(G + MAGG.replace("AGG", "sum").replace('source = 
      desc="evidence = required: mọi kỳ được gộp phải có minh chứng")
 
 # ═══════════════════════════ ghi ra đĩa ═══════════════════════════
+# ── v3: chẩn đoán số liệu có ref (SPEC §13.1) ──
+case("score-division-by-plan-zero", P('''
+measure soTruong task {
+	from = input
+	source = "Báo cáo Sở"
+	every = quarter
+}
+kpi K {
+	formula = soTruong / plan(soTruong)
+	score = min(value, 120%)
+}
+''' + G + "\n" + ORG), [], data=D("", '''
+measures:
+  soTruong: {actual: 90, plan: 0}
+'''), data_diags=["warning DAT03"], scores={"org": None}, data_refs=["DAT03 measure:soTruong:plan"],
+     desc="Mẫu số là kế hoạch của measure bằng 0: ref chỉ tới measure, field = plan")
+
 def main():
     for d in glob.glob(os.path.join(ROOT, "[0-9]*")):
         shutil.rmtree(d)
@@ -1481,7 +1504,7 @@ def main():
         if c["params"]:
             exp["params"] = c["params"]
         exp["diags"] = c["diags"]
-        for k in ("data_diags", "scores", "grades", "items", "parts"):
+        for k in ("data_diags", "data_refs", "scores", "grades", "items", "parts"):
             if c[k] is not None:
                 exp[k] = c[k]
         with open(os.path.join(d, "expect.yaml"), "w") as f:

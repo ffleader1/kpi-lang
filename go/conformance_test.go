@@ -21,6 +21,7 @@ type expectFile struct {
 	Params    map[string]string             `yaml:"params"`
 	Diags     []string                      `yaml:"diags"`
 	DataDiags []string                      `yaml:"data_diags"`
+	DataRefs  []string                      `yaml:"data_refs"`
 	Scores    map[string]*float64           `yaml:"scores"`
 	Grades    map[string]string             `yaml:"grades"`
 	Items     map[string]map[string]float64 `yaml:"items"`
@@ -96,6 +97,36 @@ func matchDiags(want []string, got []Diagnostic) []string {
 	return problems
 }
 
+// matchRefs: mỗi dòng "MÃ kind[:name[:field]]" phải có một chẩn đoán cùng mã mà ref khớp
+// (name, field chỉ so khi có ghi). Xem tests/conformance/README.md.
+func matchRefs(want []string, got []Diagnostic) []string {
+	var problems []string
+	for _, w := range want {
+		code, rest, ok := strings.Cut(w, " ")
+		if !ok {
+			problems = append(problems, fmt.Sprintf("ref mong đợi %q phải có dạng \"DAT02 measure:ten:actual\"", w))
+			continue
+		}
+		f := strings.SplitN(rest, ":", 3)
+		found := false
+		for _, d := range got {
+			r := d.Ref
+			if d.Code != code || r == nil || r.Kind != f[0] {
+				continue
+			}
+			if (len(f) > 1 && r.Name != f[1]) || (len(f) > 2 && r.Field != f[2]) {
+				continue
+			}
+			found = true
+			break
+		}
+		if !found {
+			problems = append(problems, "thiếu ref: "+w)
+		}
+	}
+	return problems
+}
+
 func near(a, b float64) bool { return math.Abs(a-b) < 1e-6 }
 
 func fmtp(p *float64) string {
@@ -152,6 +183,9 @@ func TestConformance(t *testing.T) {
 			r, dd := Score(pkg, data)
 			if p := matchDiags(exp.DataDiags, dd.List); len(p) > 0 {
 				t.Errorf("%s\nchẩn đoán khi chấm không khớp:\n  %s", exp.Desc, strings.Join(p, "\n  "))
+			}
+			if p := matchRefs(exp.DataRefs, dd.List); len(p) > 0 {
+				t.Errorf("%s\nref của chẩn đoán khi chấm không khớp:\n  %s", exp.Desc, strings.Join(p, "\n  "))
 			}
 			subjects := map[string]*EvalResult{}
 			if r.Org != nil {

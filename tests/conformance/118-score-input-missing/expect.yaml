@@ -1,5 +1,7 @@
 diags: []
 data_diags:
 - error DAT02
+data_refs:
+- DAT02 measure:soTruong:actual
 scores:
   org: null

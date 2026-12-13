@@ -62,6 +62,34 @@ pub struct Diagnostic {
     pub message: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub hint: String,
+    /// (v3) Chẩn đoán số liệu khi chấm (DAT01–DAT04) chỉ tới cái gì, để chương trình nhúng tự viết
+    /// lại bằng lời và chỉ chỗ sửa mà không phải tách chữ trong message. Xem SPEC §13.1.
+    #[serde(rename = "ref", skip_serializing_if = "Option::is_none")]
+    pub r#ref: Option<Ref>,
+}
+
+/// Thứ mà một chẩn đoán số liệu (hoặc ghi chú của một KPI khi chấm) nói tới.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct Ref {
+    /// measure | review | target | tasks | expr
+    pub kind: String,
+    /// measure: tên measure; review: tên part hoặc KPI chấm tay; target: tên KPI; expr: biểu thức
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    /// tiêu đề (tiếng Việt) của measure / part / KPI đó
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub title: String,
+    /// measure: actual | plan | prev; review: các vai trò thiếu hoặc sai ("self, superior")
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub field: String,
+    /// measure ghi theo kỳ: kỳ thiếu minh chứng hoặc số sai
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub period: String,
+    /// KPI đang chấm khi gặp (KPI đầu tiên, nếu nhiều KPI cùng gặp một chẩn đoán)
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub kpi: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub kpi_title: String,
 }
 
 impl fmt::Display for Diagnostic {
@@ -97,8 +125,16 @@ pub struct Diagnostics {
 
 impl Diagnostics {
     pub(crate) fn add(&mut self, code: &str, pos: Pos, subject: &str, msg: &str, hint: &str) {
+        self.add_ref(code, pos, subject, msg, hint, None);
+    }
+
+    pub(crate) fn add_ref(&mut self, code: &str, pos: Pos, subject: &str, msg: &str, hint: &str, r: Option<Ref>) {
         let pol = self.policy.take();
+        let n = self.list.len();
         self.add_with(pol.as_ref(), code, pos, subject, msg, hint);
+        if self.list.len() > n {
+            self.list[n].r#ref = r;
+        }
         self.policy = pol;
     }
 
@@ -123,6 +159,7 @@ impl Diagnostics {
             subject: subject.to_string(),
             message: msg.to_string(),
             hint: hint.to_string(),
+            r#ref: None,
         });
     }
 

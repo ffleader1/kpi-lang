@@ -20,7 +20,7 @@ pub mod words;
 pub mod yaml;
 
 pub use data::{load_data, load_data_file, Data, DataError};
-pub use diag::{rules, Diagnostic, Diagnostics, Rule, Severity};
+pub use diag::{rules, Diagnostic, Diagnostics, Ref, Rule, Severity};
 pub use program::{
     compile, compile_files, compile_source, compile_sources, std_packages, std_source, Options, Package,
 };

@@ -2,5 +2,7 @@ desc: 'Thiếu minh chứng bắt buộc: số không được tính'
 diags: []
 data_diags:
 - error DAT04
+data_refs:
+- DAT04 measure:soTruong:actual
 scores:
   org: null

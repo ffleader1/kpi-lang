@@ -13,6 +13,7 @@ struct Expect {
     params: BTreeMap<String, String>,
     diags: Vec<String>,
     data_diags: Vec<String>,
+    data_refs: Vec<String>,
     scores: BTreeMap<String, Option<f64>>,
     grades: BTreeMap<String, String>,
     items: BTreeMap<String, BTreeMap<String, f64>>,
@@ -35,6 +36,7 @@ fn load_expect(path: &Path) -> Expect {
             }
             "diags" => e.diags = d.seq(v, "[]string").into_iter().map(|n| n.scalar().unwrap_or("").to_string()).collect(),
             "data_diags" => e.data_diags = d.seq(v, "[]string").into_iter().map(|n| n.scalar().unwrap_or("").to_string()).collect(),
+            "data_refs" => e.data_refs = d.seq(v, "[]string").into_iter().map(|n| n.scalar().unwrap_or("").to_string()).collect(),
             "scores" => {
                 for (sk, sv, _) in d.map(v, "map[string]*float64") {
                     let f = d.float(sv);
@@ -130,6 +132,28 @@ fn match_diags(want: &[String], got: &[Got]) -> Vec<String> {
     for (i, d) in got.iter().enumerate() {
         if !used[i] {
             problems.push(format!("thừa: {} {}@{}:{} — {}", d.sev, d.code, d.line, d.col, d.text));
+        }
+    }
+    problems
+}
+
+/// Mỗi dòng "MÃ kind[:name[:field]]" phải có một chẩn đoán cùng mã mà ref khớp (như matchRefs của Go).
+fn match_refs(want: &[String], got: &[Diagnostic]) -> Vec<String> {
+    let mut problems = Vec::new();
+    for w in want {
+        let Some((code, rest)) = w.split_once(' ') else {
+            problems.push(format!("ref mong đợi {:?} phải có dạng \"DAT02 measure:ten:actual\"", w));
+            continue;
+        };
+        let f: Vec<&str> = rest.splitn(3, ':').collect();
+        let found = got.iter().any(|d| {
+            d.code == code
+                && d.r#ref.as_ref().is_some_and(|r| {
+                    r.kind == f[0] && (f.len() < 2 || r.name == f[1]) && (f.len() < 3 || r.field == f[2])
+                })
+        });
+        if !found {
+            problems.push(format!("thiếu ref: {}", w));
         }
     }
     problems
@@ -232,6 +256,9 @@ fn run_case(dir: &Path, exp: &Expect, problems: &mut Vec<String>) {
     let got: Vec<Got> = dd.list.iter().map(got_of).collect();
     for p in match_diags(&exp.data_diags, &got) {
         problems.push(format!("chẩn đoán khi chấm: {}", p));
+    }
+    for p in match_refs(&exp.data_refs, &dd.list) {
+        problems.push(format!("ref của chẩn đoán khi chấm: {}", p));
     }
     let mut subjects: BTreeMap<String, &EvalResult> = BTreeMap::new();
     if let Some(o) = &r.org {
