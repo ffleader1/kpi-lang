@@ -20,6 +20,9 @@ __pycache__/
 Thumbs.db
 desktop.ini
 
+# Bộ KPI chạy thật (cuc2026, cuc2027, cuc2027_v3…): chỉ trên máy, không đưa lên git, test không chấm.
+/local/
+
 # Only the published examples and tools are tracked; anything else in these folders stays local.
 /examples/*
 !/examples/acme/

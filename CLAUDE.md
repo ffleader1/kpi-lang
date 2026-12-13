@@ -5,3 +5,5 @@
 - Tài liệu chung với dashboard nằm ở `C:\Users\Admin\RustroverProjects\progress-tracking-dashboard\docs\`
   (ví dụ `kpi-2027-phan-tich.md`, `dashboard-2027-brief.md`).
 - Đổi ngôn ngữ: sửa `spec/SPEC.md` → `tools/gen_conformance.py` → Go → Rust → `test.sh` (xem README).
+- Bộ KPI chạy thật (`cuc2026`, `cuc2027`, `cuc2027_v3`…) nằm ở `local/` (git bỏ qua, test không chấm).
+  `examples/` chỉ chứa ví dụ công khai (`acme`, `errors`): test chấm mọi thư mục trong đó.

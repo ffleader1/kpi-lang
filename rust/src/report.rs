@@ -328,7 +328,7 @@ impl<'a> Evaluator<'a> {
                 self.d.add_ref("DAT01", fp.clone(), "tasks", &msg, "", task(t, "status"));
             }
             if t.status == "done" && t.done.is_none() {
-                let msg = format!("{}: đã xong nhưng thiếu ngày done (không tính là đúng hạn hay trễ hạn)", t.code);
+                let msg = format!("{}: đã xong, chưa ghi ngày xong", t.code);
                 self.d.add_ref("DAT06", fp.clone(), "tasks", &msg, "", task(t, "done"));
             }
             if t.due.is_none() {

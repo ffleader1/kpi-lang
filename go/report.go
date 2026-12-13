@@ -223,7 +223,7 @@ func (e *evaluator) checkData() {
 			e.d.addRef("DAT01", pos, "tasks", fmt.Sprintf("%s: status '%s' không hợp lệ (new | doing | done | paused | cancelled)", t.Code, t.Status), "", task(t, "status"))
 		}
 		if t.Status == "done" && t.Done == nil {
-			e.d.addRef("DAT06", pos, "tasks", fmt.Sprintf("%s: đã xong nhưng thiếu ngày done (không tính là đúng hạn hay trễ hạn)", t.Code), "", task(t, "done"))
+			e.d.addRef("DAT06", pos, "tasks", fmt.Sprintf("%s: đã xong, chưa ghi ngày xong", t.Code), "", task(t, "done"))
 		}
 		if t.Due == nil {
 			e.d.addRef("DAT01", pos, "tasks", fmt.Sprintf("%s: thiếu hạn (due)", t.Code), "", task(t, "due"))
