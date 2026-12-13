@@ -1,0 +1,3 @@
+diags:
+- error SYN04@11:8
+- error SYN04@26:8

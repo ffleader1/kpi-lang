@@ -1,0 +1,9 @@
+desc: 'Truyền true/false từ ngoài: chat = true thì chỉ việc có ngày xong không muộn hơn hạn'
+params:
+  chat: 'true'
+diags: []
+data_diags: []
+items:
+  org/p/K:
+    value: 50
+    score: 0.5

@@ -1,0 +1,7 @@
+desc: 'Trường proof: việc có minh chứng sản phẩm'
+diags: []
+data_diags: []
+items:
+  org/p/K:
+    value: 33.333333333333336
+    score: 0.3333333333333333

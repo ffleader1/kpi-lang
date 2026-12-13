@@ -34,6 +34,7 @@ pub enum DeclRef {
     Grading(usize),
     Org,
     Template(usize),
+    Doc(usize),
 }
 
 #[derive(Clone, Debug)]
@@ -51,6 +52,7 @@ impl DeclRef {
             DeclRef::Scale(_) => "scale",
             DeclRef::Grading(_) => "grading",
             DeclRef::Org | DeclRef::Template(_) => "org/template",
+            DeclRef::Doc(_) => "doc",
         }
     }
 }
@@ -95,7 +97,38 @@ pub struct Package {
     pub policy: Policy,
     /// bí danh → gói
     pub imports: BTreeMap<String, Package>,
+    /// văn bản căn cứ (doc)
+    pub docs: Vec<Doc>,
     pub(crate) names: HashMap<String, Named>,
+    /// thứ nguyên của các phép tính trên tập việc, theo vị trí '(' (cho Term)
+    pub(crate) term_dims: HashMap<Pos, Dim>,
+}
+
+/// Một văn bản căn cứ: `doc Ten "Tiêu đề" { number = "…", url = "…" }`.
+#[derive(Clone, Debug, Default)]
+pub struct Doc {
+    pub name: String,
+    pub title: String,
+    pub number: String,
+    pub url: String,
+    pub note: String,
+    pub pos: Pos,
+    pub(crate) used: bool,
+}
+
+/// Một căn cứ: tên doc và vị trí trong văn bản (tùy chọn), vd `KH2027("PL2 mục XII.15")`.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct BasisRef {
+    pub doc: String,
+    pub at: String,
+}
+
+/// Phần mô tả cho người đọc (what, basis, note) của kpi, measure, part, param.
+#[derive(Clone, Debug, Default)]
+pub struct Meta {
+    pub what: String,
+    pub note: String,
+    pub basis: Vec<BasisRef>,
 }
 
 impl Package {
@@ -147,8 +180,12 @@ impl Package {
 
 #[derive(Clone, Debug, Default)]
 pub struct Param {
+    pub meta: Meta,
     pub name: String,
     pub title: String,
+    /// tham số có/không (true | false)
+    pub is_bool: bool,
+    pub bool_value: bool,
     pub pkg: String,
     pub pos: Pos,
     /// đơn vị gốc
@@ -165,6 +202,9 @@ pub struct Param {
 
 #[derive(Clone, Debug)]
 pub struct Measure {
+    pub meta: Meta,
+    /// last | sum | mean | min | max (gộp các kỳ của số nhập tay)
+    pub agg: String,
     pub name: String,
     pub title: String,
     pub pkg: String,
@@ -188,6 +228,8 @@ pub struct Measure {
 
 #[derive(Clone, Debug)]
 pub struct Kpi {
+    pub meta: Meta,
+    pub source: String,
     pub name: String,
     pub title: String,
     pub pkg: String,
@@ -226,6 +268,8 @@ pub struct Kpi {
 impl Kpi {
     pub(crate) fn new(name: String, title: String, pos: Pos, pkg: &str, decl: BlockDecl, local: bool) -> Kpi {
         Kpi {
+            meta: Meta::default(),
+            source: String::new(),
             name,
             title,
             pkg: pkg.to_string(),
@@ -281,6 +325,7 @@ pub struct PartItem {
 
 #[derive(Clone, Debug)]
 pub struct Part {
+    pub meta: Meta,
     pub name: String,
     pub title: String,
     pub pos: Pos,
@@ -304,6 +349,8 @@ pub struct Eval {
     pub parts: Vec<Part>,
     /// "org" = xếp loại không cao hơn tổ chức
     pub capped_by: String,
+    /// chỉ báo theo dõi, không tính điểm
+    pub watch: Vec<KpiRef>,
     /// KPI lồng: tên → chỉ số trong `Package::local_kpis`
     pub locals: BTreeMap<String, usize>,
 }

@@ -1,0 +1,23 @@
+package t
+grading G {
+	"Tốt" >= 80%
+	"Đạt" >= 50%
+	"Kém" < 50%
+}
+unit su
+measure suCo "Sự cố" su {
+	from = input
+	every = month
+	agg = mean
+	source = "Báo cáo"
+}
+kpi K {
+	formula = suCo
+	score = min(value / (10 su), 1)
+}
+org O {
+	grading = G
+	part p 100% {
+		use K
+	}
+}

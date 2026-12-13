@@ -1,0 +1,4 @@
+desc: Tham số có/không không có khoảng, không dùng làm số
+diags:
+- error PAR02@7:22
+- error TYP01@10:20

@@ -55,6 +55,9 @@ func writeDecl(b *strings.Builder, d Decl, lvl int) {
 		if x.Range != nil {
 			b.WriteString(" in " + ExprString(x.Range))
 		}
+		if x.Body != nil {
+			writeBody(b, x.Body, lvl)
+		}
 	case *BlockDecl:
 		writeBlockDecl(b, x, lvl)
 	}
@@ -80,9 +83,16 @@ func writeBlockDecl(b *strings.Builder, x *BlockDecl, lvl int) {
 	if x.Selector != nil {
 		b.WriteString(" for " + ExprString(x.Selector))
 	}
+	if x.Kind == DOC && x.Body == nil {
+		return
+	}
+	writeBody(b, x.Body, lvl)
+}
+
+func writeBody(b *strings.Builder, body *Block, lvl int) {
 	b.WriteString(" {\n")
-	if x.Body != nil {
-		for _, it := range x.Body.Items {
+	if body != nil {
+		for _, it := range body.Items {
 			writeItem(b, it, lvl+1)
 		}
 	}

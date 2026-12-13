@@ -1,0 +1,20 @@
+package t
+param muc "Mục tiêu" = 90% in 50%..100% {
+	what = "Mức đạt yêu cầu"
+	color = 1
+}
+grading G {
+	"Tốt" >= 80%
+	"Đạt" >= 50%
+	"Kém" < 50%
+}
+kpi K "Tỷ lệ xong" {
+	formula = tasks.where(done).count() / tasks.count()
+	score = min(value / muc, 1)
+}
+org O {
+	grading = G
+	part p 100% {
+		use K
+	}
+}

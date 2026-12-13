@@ -40,6 +40,19 @@ pub struct MValue {
     pub prev: Option<Q>,
     /// đường dẫn/URL minh chứng
     pub evidence: String,
+    /// (tùy chọn) số từng kỳ con, cũ → mới; measure gộp theo agg
+    pub periods: Vec<PeriodValue>,
+    pub line: usize,
+}
+
+/// Số của một kỳ con (vd một tháng) của measure nhập tay.
+#[derive(Clone, Debug, Default)]
+pub struct PeriodValue {
+    /// nhãn kỳ, vd "2027-03", "2027-Q1"
+    pub period: String,
+    pub actual: Option<Q>,
+    pub plan: Option<Q>,
+    pub evidence: String,
     pub line: usize,
 }
 
@@ -161,6 +174,8 @@ pub struct Task {
     /// hệ số quy đổi sản phẩm chuẩn (mặc định 1)
     pub weight: Option<f64>,
     pub key: bool,
+    /// có minh chứng sản phẩm
+    pub proof: bool,
 }
 
 /// Toàn bộ số liệu của một kỳ đánh giá.
@@ -304,6 +319,10 @@ impl Dec {
                         "plan" => m.plan = self.opt_q(v),
                         "prev" => m.prev = self.opt_q(v),
                         "evidence" => m.evidence = self.d.string(v),
+                        "periods" => {
+                            let items = self.d.seq(v, "[]*kpil.PeriodValue");
+                            m.periods = items.into_iter().map(|x| self.period_value(x)).collect();
+                        }
                         _ => {} // bản Go không bật KnownFields ở đây
                     }
                 }
@@ -313,6 +332,20 @@ impl Dec {
             }
         }
         Some(m)
+    }
+
+    fn period_value(&mut self, n: &Node) -> PeriodValue {
+        let mut p = PeriodValue { line: n.line, ..Default::default() };
+        for (k, v, _) in self.d.map(n, "kpil.raw") {
+            match k {
+                "period" => p.period = self.d.string(v),
+                "actual" => p.actual = self.opt_q(v),
+                "plan" => p.plan = self.opt_q(v),
+                "evidence" => p.evidence = self.d.string(v),
+                _ => {} // như MValue: bản Go không bật KnownFields ở đây
+            }
+        }
+        p
     }
 
     fn mvalues(&mut self, n: &Node) -> BTreeMap<String, Option<MValue>> {
@@ -381,6 +414,7 @@ impl Dec {
                 "delays" => t.delays = self.d.float(v).unwrap_or(0.0),
                 "weight" => t.weight = self.d.float(v),
                 "key" => t.key = self.d.bool(v).unwrap_or(false),
+                "proof" => t.proof = self.d.bool(v).unwrap_or(false),
                 _ => self.d.unknown_field(line, k, "kpil.Task"),
             }
         }

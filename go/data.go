@@ -31,11 +31,32 @@ func (q *Q) UnmarshalYAML(n *yaml.Node) error {
 
 // MValue: giá trị một measure nhập tay trong kỳ.
 type MValue struct {
+	Actual   *Q             `yaml:"actual"`
+	Plan     *Q             `yaml:"plan"`
+	Prev     *Q             `yaml:"prev"`
+	Evidence string         `yaml:"evidence"` // đường dẫn/URL minh chứng (vd gs://bucket/…)
+	Periods  []*PeriodValue `yaml:"periods"`  // (tùy chọn) số từng kỳ con, cũ → mới; measure gộp theo agg
+	Line     int            `yaml:"-"`
+}
+
+// PeriodValue: số của một kỳ con (vd một tháng) của measure nhập tay.
+type PeriodValue struct {
+	Period   string `yaml:"period"` // nhãn kỳ, vd "2027-03", "2027-Q1"
 	Actual   *Q     `yaml:"actual"`
 	Plan     *Q     `yaml:"plan"`
-	Prev     *Q     `yaml:"prev"`
-	Evidence string `yaml:"evidence"` // đường dẫn/URL minh chứng (vd gs://bucket/…)
+	Evidence string `yaml:"evidence"`
 	Line     int    `yaml:"-"`
+}
+
+func (p *PeriodValue) UnmarshalYAML(n *yaml.Node) error {
+	type raw PeriodValue
+	var r raw
+	if err := n.Decode(&r); err != nil {
+		return err
+	}
+	*p = PeriodValue(r)
+	p.Line = n.Line
+	return nil
 }
 
 func (m *MValue) UnmarshalYAML(n *yaml.Node) error {
@@ -99,6 +120,7 @@ type Task struct {
 	Delays float64  `yaml:"delays"` // số lần chậm không có lý do khách quan
 	Weight *float64 `yaml:"weight"` // hệ số quy đổi sản phẩm chuẩn (mặc định 1)
 	Key    bool     `yaml:"key"`    // trọng điểm
+	Proof  bool     `yaml:"proof"`  // có minh chứng sản phẩm
 }
 
 // Data là toàn bộ số liệu của một kỳ đánh giá.

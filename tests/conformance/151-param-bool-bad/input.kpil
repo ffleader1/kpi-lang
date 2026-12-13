@@ -1,0 +1,17 @@
+package t
+grading G {
+	"Tốt" >= 80%
+	"Đạt" >= 50%
+	"Kém" < 50%
+}
+param chat = true in 0..1
+kpi K {
+	formula = tasks.where(done).count() / tasks.count()
+	score = min(value / chat, 1)
+}
+org O {
+	grading = G
+	part p 100% {
+		use K
+	}
+}

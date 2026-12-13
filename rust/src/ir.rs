@@ -3,7 +3,7 @@
 //! IR là dạng đã kiểm tra của một bộ KPI để chương trình viết bằng ngôn ngữ khác dùng mà không
 //! phải tự cài parser và bộ kiểm tra. JSON/YAML giống hệt `kpil ir` của bản Go.
 
-use crate::program::{Eval, Kpi, Package};
+use crate::program::{Eval, Kpi, Meta, Package};
 use crate::report::null_if_empty;
 use crate::syntax::{expr_string, Expr};
 use crate::units::{Unit, UnitTable};
@@ -42,8 +42,36 @@ pub struct Ir {
     pub org: Option<IrEval>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub templates: Vec<IrEval>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub docs: Vec<IrDoc>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub std: BTreeMap<String, Ir>,
+}
+
+/// Một văn bản căn cứ.
+#[derive(Clone, Debug, Serialize)]
+pub struct IrDoc {
+    pub name: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub title: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub number: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub url: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub note: String,
+}
+
+/// Một căn cứ: tên doc và vị trí trong văn bản.
+#[derive(Clone, Debug, Serialize)]
+pub struct IrBasis {
+    pub doc: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub at: String,
+}
+
+fn basis_ir(m: &Meta) -> Vec<IrBasis> {
+    m.basis.iter().map(|b| IrBasis { doc: b.doc.clone(), at: b.at.clone() }).collect()
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -58,12 +86,23 @@ pub struct IrParam {
     pub name: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub title: String,
-    pub value: f64,
-    pub unit: IrUnit,
+    /// "bool" cho tham số có/không; trống = số
+    #[serde(rename = "type", skip_serializing_if = "String::is_empty")]
+    pub kind: String,
+    /// số (đơn vị gốc) hoặc true/false
+    pub value: Value,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unit: Option<IrUnit>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub min: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max: Option<f64>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub what: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub note: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub basis: Vec<IrBasis>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -81,6 +120,14 @@ pub struct IrMeasure {
     pub source: String,
     pub evidence: String,
     pub scope: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub agg: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub what: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub note: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub basis: Vec<IrBasis>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -112,6 +159,16 @@ pub struct IrKpi {
     pub descriptions: Vec<String>,
     #[serde(skip_serializing_if = "is_false")]
     pub person_only: bool,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub formula_words: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub what: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub note: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub source: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub basis: Vec<IrBasis>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -168,6 +225,8 @@ pub struct IrEval {
     pub capped_by: String,
     #[serde(serialize_with = "null_if_empty")]
     pub parts: Vec<IrPart>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub watch: Vec<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -184,6 +243,12 @@ pub struct IrPart {
     pub kpis: Vec<IrPartKpi>,
     #[serde(rename = "local_kpis", skip_serializing_if = "Vec::is_empty")]
     pub local: Vec<IrKpi>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub what: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub note: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub basis: Vec<IrBasis>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -291,6 +356,11 @@ fn kpi_ir(k: &Kpi, owner: &Package) -> IrKpi {
         review: k.review.as_ref().map(|r| r.weights.clone()),
         descriptions: k.descr.clone(),
         person_only: k.person_only,
+        formula_words: k.formula.as_ref().map(|f| crate::words::words(owner, f)).unwrap_or_default(),
+        what: k.meta.what.clone(),
+        note: k.note.clone(),
+        source: k.source.clone(),
+        basis: basis_ir(&k.meta),
     }
 }
 
@@ -302,6 +372,7 @@ fn eval_ir(ev: &Eval, pkg: &Package) -> IrEval {
         grading: String::new(),
         capped_by: ev.capped_by.clone(),
         parts: Vec::new(),
+        watch: Vec::new(),
     };
     if let Some(gr) = &ev.grading {
         let g = pkg.grading(gr);
@@ -319,6 +390,9 @@ fn eval_ir(ev: &Eval, pkg: &Package) -> IrEval {
             review: p.review.as_ref().map(|r| r.weights.clone()),
             kpis: Vec::new(),
             local: Vec::new(),
+            what: p.meta.what.clone(),
+            note: p.meta.note.clone(),
+            basis: basis_ir(&p.meta),
         };
         for it in &p.items {
             let owner = pkg.pkg(&it.kpi.alias);
@@ -331,13 +405,18 @@ fn eval_ir(ev: &Eval, pkg: &Package) -> IrEval {
         }
         x.parts.push(ip);
     }
+    for r in &ev.watch {
+        let owner = pkg.pkg(&r.alias);
+        let k = owner.kpi_in(r.id);
+        x.watch.push(if r.alias.is_some() { format!("{}.{}", k.pkg, k.name) } else { k.name.clone() });
+    }
     x
 }
 
 /// Dựng IR của một gói đã kiểm tra (gồm cả các gói chuẩn được import).
 pub fn build_ir(pkg: &Package) -> Ir {
     let mut ir = Ir {
-        version: "2".into(),
+        version: "3".into(),
         package: pkg.name.clone(),
         imports: Vec::new(),
         units: Vec::new(),
@@ -348,6 +427,7 @@ pub fn build_ir(pkg: &Package) -> Ir {
         gradings: Vec::new(),
         org: None,
         templates: Vec::new(),
+        docs: Vec::new(),
         std: BTreeMap::new(),
     };
     for (name, u) in pkg.units.custom() {
@@ -357,10 +437,14 @@ pub fn build_ir(pkg: &Package) -> Ir {
         ir.params.push(IrParam {
             name: p.name.clone(),
             title: p.title.clone(),
-            value: p.value,
-            unit: ir_unit(&p.unit),
+            kind: if p.is_bool { "bool".into() } else { String::new() },
+            value: if p.is_bool { Value::Bool(p.bool_value) } else { json!(p.value) },
+            unit: if p.is_bool { None } else { Some(ir_unit(&p.unit)) },
             min: p.lo,
             max: p.hi,
+            what: p.meta.what.clone(),
+            note: p.meta.note.clone(),
+            basis: basis_ir(&p.meta),
         });
     }
     for m in &pkg.measures {
@@ -374,6 +458,10 @@ pub fn build_ir(pkg: &Package) -> Ir {
             source: m.source.clone(),
             evidence: m.evidence.clone(),
             scope: m.scope.clone(),
+            agg: if m.input { m.agg.clone() } else { String::new() },
+            what: m.meta.what.clone(),
+            note: m.meta.note.clone(),
+            basis: basis_ir(&m.meta),
         });
     }
     for k in &pkg.kpis {
@@ -399,6 +487,15 @@ pub fn build_ir(pkg: &Package) -> Ir {
     }
     for t in &pkg.templates {
         ir.templates.push(eval_ir(t, pkg));
+    }
+    for d in &pkg.docs {
+        ir.docs.push(IrDoc {
+            name: d.name.clone(),
+            title: d.title.clone(),
+            number: d.number.clone(),
+            url: d.url.clone(),
+            note: d.note.clone(),
+        });
     }
     for (alias, p) in &pkg.imports {
         ir.imports.push(alias.clone());

@@ -60,6 +60,9 @@ fn write_decl(b: &mut String, d: &Decl, lvl: usize) {
             if let Some(r) = &x.range {
                 b.push_str(&format!(" in {}", range_string(r)));
             }
+            if let Some(body) = &x.body {
+                write_body(b, Some(body), lvl);
+            }
         }
         Decl::Block(x) => write_block_decl(b, x, lvl),
     }
@@ -85,8 +88,15 @@ fn write_block_decl(b: &mut String, x: &BlockDecl, lvl: usize) {
     if let Some(s) = &x.selector {
         b.push_str(&format!(" for {}", expr_string(s)));
     }
+    if x.kind == Kind::Doc && x.body.is_none() {
+        return;
+    }
+    write_body(b, x.body.as_ref(), lvl);
+}
+
+fn write_body(b: &mut String, body: Option<&Block>, lvl: usize) {
     b.push_str(" {\n");
-    if let Some(body) = &x.body {
+    if let Some(body) = body {
         for it in &body.items {
             write_item(b, it, lvl + 1);
         }

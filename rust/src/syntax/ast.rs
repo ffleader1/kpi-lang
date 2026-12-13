@@ -60,6 +60,8 @@ pub struct ParamDecl {
     pub default: Option<Expr>,
     pub range: Option<RangeExpr>,
     pub title: Option<StringLit>,
+    /// có thể không có: `param x = 1 { what = "…", basis = […] }`
+    pub body: Option<Block>,
 }
 
 /// Mọi khai báo dạng `từ-khóa Tên "Tiêu đề" … { … }` (measure, kpi, scale, grading, org,

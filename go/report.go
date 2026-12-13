@@ -20,6 +20,38 @@ type ItemResult struct {
 	Score  *float64 `json:"score,omitempty" yaml:"score,omitempty"` // 0..1.2
 	Weight float64  `json:"weight" yaml:"weight"`
 	Note   string   `json:"note,omitempty" yaml:"note,omitempty"`
+	// Terms: các số thành phần của công thức (tử số, mẫu số, measure, kế hoạch…), theo thứ tự trong công thức.
+	Terms []Term `json:"terms,omitempty" yaml:"terms,omitempty"`
+	// Threshold: ngưỡng ngay dưới và ngay trên giá trị (chỉ KPI chấm theo levels).
+	Threshold *Threshold `json:"threshold,omitempty" yaml:"threshold,omitempty"`
+}
+
+// Term: một số thành phần của công thức, theo đơn vị hiển thị (task = số việc; thời gian = ngày).
+type Term struct {
+	Label string   `json:"label" yaml:"label"`
+	Value *float64 `json:"value,omitempty" yaml:"value,omitempty"`
+	Unit  string   `json:"unit,omitempty" yaml:"unit,omitempty"`
+}
+
+// Threshold: ngưỡng gần nhất dưới (≤) và trên (>) giá trị KPI, theo đơn vị hiển thị.
+type Threshold struct {
+	Below *ThresholdMark `json:"below,omitempty" yaml:"below,omitempty"`
+	Above *ThresholdMark `json:"above,omitempty" yaml:"above,omitempty"`
+}
+
+// ThresholdMark: một ngưỡng và tên mức mà ngưỡng đó mở ra (theo chiều tích cực của KPI).
+type ThresholdMark struct {
+	Value     float64 `json:"value" yaml:"value"`
+	LevelName string  `json:"level_name" yaml:"level_name"`
+}
+
+// WatchResult: một chỉ báo theo dõi (không tính điểm).
+type WatchResult struct {
+	KPI   string   `json:"kpi" yaml:"kpi"`
+	Title string   `json:"title,omitempty" yaml:"title,omitempty"`
+	Value *float64 `json:"value,omitempty" yaml:"value,omitempty"`
+	Unit  string   `json:"unit,omitempty" yaml:"unit,omitempty"`
+	Note  string   `json:"note,omitempty" yaml:"note,omitempty"`
 }
 
 type PartResult struct {
@@ -33,16 +65,17 @@ type PartResult struct {
 }
 
 type EvalResult struct {
-	Subject    string       `json:"subject" yaml:"subject"` // "org" hoặc id người
-	Name       string       `json:"name" yaml:"name"`
-	Title      string       `json:"title,omitempty" yaml:"title,omitempty"`
-	Unit       string       `json:"unit,omitempty" yaml:"unit,omitempty"`
-	Template   string       `json:"template" yaml:"template"`
-	Score      *float64     `json:"score,omitempty" yaml:"score,omitempty"`
-	Coverage   float64      `json:"coverage" yaml:"coverage"`
-	Grade      string       `json:"grade,omitempty" yaml:"grade,omitempty"`
-	CappedFrom string       `json:"capped_from,omitempty" yaml:"capped_from,omitempty"`
-	Parts      []PartResult `json:"parts" yaml:"parts"`
+	Subject    string        `json:"subject" yaml:"subject"` // "org" hoặc id người
+	Name       string        `json:"name" yaml:"name"`
+	Title      string        `json:"title,omitempty" yaml:"title,omitempty"`
+	Unit       string        `json:"unit,omitempty" yaml:"unit,omitempty"`
+	Template   string        `json:"template" yaml:"template"`
+	Score      *float64      `json:"score,omitempty" yaml:"score,omitempty"`
+	Coverage   float64       `json:"coverage" yaml:"coverage"`
+	Grade      string        `json:"grade,omitempty" yaml:"grade,omitempty"`
+	CappedFrom string        `json:"capped_from,omitempty" yaml:"capped_from,omitempty"`
+	Parts      []PartResult  `json:"parts" yaml:"parts"`
+	Watch      []WatchResult `json:"watch,omitempty" yaml:"watch,omitempty"`
 }
 
 // Report: kết quả chấm điểm một kỳ.
@@ -177,7 +210,7 @@ func (e *evaluator) checkData() {
 			e.d.add("DAT01", syntax.Pos{File: e.data.File}, "tasks", fmt.Sprintf("%s: status '%s' không hợp lệ (new | doing | done | paused | cancelled)", t.Code, t.Status), "")
 		}
 		if t.Status == "done" && t.Done == nil {
-			e.d.add("DAT01", syntax.Pos{File: e.data.File}, "tasks", fmt.Sprintf("%s: đã xong nhưng thiếu ngày done", t.Code), "")
+			e.d.add("DAT06", syntax.Pos{File: e.data.File}, "tasks", fmt.Sprintf("%s: đã xong nhưng thiếu ngày done (không tính là đúng hạn hay trễ hạn)", t.Code), "")
 		}
 		if t.Due == nil {
 			e.d.add("DAT01", syntax.Pos{File: e.data.File}, "tasks", fmt.Sprintf("%s: thiếu hạn (due)", t.Code), "")
@@ -251,6 +284,18 @@ func (e *evaluator) evaluate(ev *Eval, s *subject) *EvalResult {
 		res.Parts = append(res.Parts, pr)
 		parts = append(parts, weighted{p.Weight, pr.Score})
 	}
+	for _, k := range ev.Watch {
+		wr := WatchResult{KPI: k.Name, Title: k.Title, Unit: k.Unit.String()}
+		if k.owner != e.pkg {
+			wr.KPI = k.Pkg + "." + k.Name
+		}
+		if v, err := e.kpiValue(k, s); err != nil {
+			wr.Note = err.msg
+		} else {
+			wr.Value = fp(v / unitScale(k.Unit))
+		}
+		res.Watch = append(res.Watch, wr)
+	}
 	res.Score, res.Coverage = e.aggregate(parts)
 	// làm tròn 12 chữ số: tổng trọng số 0.3+0.2+… ra 0.9999999999999999 thay vì 1
 	res.Coverage = math.Round(res.Coverage*1e12) / 1e12
@@ -304,6 +349,7 @@ func (e *evaluator) scoreItem(it *PartItem, s *subject, subj string) ItemResult 
 		return ir
 	}
 	v, err := e.kpiValue(k, s)
+	ir.Terms = e.terms(k, s)
 	if err != nil {
 		e.report(err, subj)
 		ir.Note = err.msg
@@ -314,6 +360,7 @@ func (e *evaluator) scoreItem(it *PartItem, s *subject, subj string) ItemResult 
 	case "levels":
 		lvl, sc := ScoreValue(k, v)
 		ir.Level, ir.Score = lvl, fp(sc)
+		ir.Threshold = threshold(k, v)
 	case "score":
 		c := &ectx{sub: s, kpi: k, value: v, target: k.Target, pkg: k.owner}
 		if k.TargetInput {
@@ -337,6 +384,102 @@ func (e *evaluator) scoreItem(it *PartItem, s *subject, subj string) ItemResult 
 		}
 	}
 	return ir
+}
+
+// threshold: ngưỡng gần nhất ≤ v và ngưỡng gần nhất > v (theo giá trị số), kèm tên mức mà mỗi ngưỡng mở ra.
+func threshold(k *KPI, v float64) *Threshold {
+	if k.Scale == nil || len(k.Thresholds) == 0 {
+		return nil
+	}
+	t := &Threshold{}
+	sc := unitScale(k.Unit)
+	for i, b := range k.Thresholds {
+		mark := &ThresholdMark{Value: b / sc, LevelName: k.Scale.Levels[i+1].Name}
+		if b <= v+1e-12 {
+			if t.Below == nil || b > t.Below.Value*sc {
+				t.Below = mark
+			}
+		} else if t.Above == nil || b < t.Above.Value*sc {
+			t.Above = mark
+		}
+	}
+	return t
+}
+
+// terms: các số thành phần của công thức KPI — mỗi phép tính trên tập việc (count, sum, mean, min,
+// max), mỗi measure, plan()/prev() và KPI được tham chiếu — theo thứ tự xuất hiện, không lặp.
+// Số không tính được thì không có value.
+func (e *evaluator) terms(k *KPI, s *subject) []Term {
+	if k.Formula == nil {
+		return nil
+	}
+	var out []Term
+	seen := map[string]bool{}
+	c := &ectx{sub: s, pkg: k.owner}
+	add := func(x syntax.Expr, unit Unit, scale float64) {
+		label := Words(k.owner, x)
+		if seen[label] {
+			return
+		}
+		seen[label] = true
+		t := Term{Label: label, Unit: unit.String()}
+		if unit.Dim.Dimensionless() && unit.Scale == 1 {
+			t.Unit = "" // số trơn (vd tổng hệ số)
+		}
+		if v, err := e.eval(x, c); err == nil && !v.M {
+			t.Value = fp(v.N / scale)
+		}
+		out = append(out, t)
+	}
+	var walk func(x syntax.Expr)
+	walk = func(x syntax.Expr) {
+		switch n := x.(type) {
+		case *syntax.ParenExpr:
+			walk(n.X)
+		case *syntax.UnaryExpr:
+			walk(n.X)
+		case *syntax.BinaryExpr:
+			walk(n.X)
+			walk(n.Y)
+		case *syntax.Ident, *syntax.SelectorExpr:
+			switch d := e.lookup(n, c).(type) {
+			case *Measure:
+				add(n, d.Unit, unitScale(d.Unit))
+			case *KPI:
+				add(n, d.Unit, unitScale(d.Unit))
+			}
+		case *syntax.CallExpr:
+			if sel, ok := n.Fun.(*syntax.SelectorExpr); ok && e.lookup(sel, c) == nil {
+				if dim, ok := k.owner.termDims[n.Lparen]; ok {
+					u := termUnit(dim)
+					add(n, u, unitScale(u))
+				}
+				return
+			}
+			if id, ok := n.Fun.(*syntax.Ident); ok && (id.Name == "plan" || id.Name == "prev") {
+				if m, ok := e.lookup(n.Args[0], c).(*Measure); ok {
+					add(n, m.Unit, unitScale(m.Unit))
+				}
+				return
+			}
+			for _, a := range n.Args {
+				walk(a)
+			}
+		}
+	}
+	walk(k.Formula)
+	return out
+}
+
+// termUnit: đơn vị hiển thị của một phép tính trên tập việc: task, ngày (thời gian), hoặc đơn vị gốc.
+func termUnit(d Dim) Unit {
+	if d.Equal(Dim{"time": 1}) {
+		return builtinUnits["day"]
+	}
+	if d.Dimensionless() {
+		return builtinUnits["1"]
+	}
+	return Unit{d, 1, d.String()}
 }
 
 func unitScale(u Unit) float64 {

@@ -105,7 +105,7 @@ pub(crate) struct EnvConst {
 /// Trường của một việc (trong tasks.where(...), tasks.sum(...) …).
 pub(crate) fn task_field(n: &str) -> Option<Type> {
     Some(match n {
-        "done" | "tagged" | "open" | "cancelled" | "paused" | "onTime" | "late" | "overdue" | "key" | "isOwner" | "isParticipant"
+        "done" | "tagged" | "proof" | "open" | "cancelled" | "paused" | "onTime" | "late" | "overdue" | "key" | "isOwner" | "isParticipant"
         | "isManaged" => Type::of(TK::Bool),
         "type" | "group" | "unit" | "status" | "code" => Type::of(TK::Str),
         "errors" | "delays" | "weight" => Type::num(Dim::default()),
@@ -115,7 +115,7 @@ pub(crate) fn task_field(n: &str) -> Option<Type> {
 }
 
 const TASK_FIELDS: &[&str] = &[
-    "done", "tagged", "open", "cancelled", "paused", "onTime", "late", "overdue", "key", "isOwner", "isParticipant", "isManaged", "type",
+    "done", "tagged", "proof", "open", "cancelled", "paused", "onTime", "late", "overdue", "key", "isOwner", "isParticipant", "isManaged", "type",
     "group", "unit", "status", "code", "errors", "delays", "weight", "daysLate",
 ];
 
@@ -378,6 +378,9 @@ impl Checker<'_> {
                 if local {
                     self.pkg.params[i].used = true;
                 }
+                if self.pkg.pkg(&r.alias).params[i].is_bool {
+                    return Type::of(TK::Bool);
+                }
                 Type::num(self.pkg.pkg(&r.alias).params[i].unit.dim.clone())
             }
             DeclRef::Measure(i) => {
@@ -621,6 +624,7 @@ impl Checker<'_> {
                 if !need(self, 0) {
                     return Type::bad();
                 }
+                self.pkg.term_dims.insert(x.lparen.clone(), Dim::one("task"));
                 Type::num(Dim::one("task"))
             }
             "sum" | "mean" | "min" | "max" => {
@@ -636,6 +640,7 @@ impl Checker<'_> {
                     self.err("TYP01", x.args[0].start(), &subj, &msg);
                     return Type::bad();
                 }
+                self.pkg.term_dims.insert(x.lparen.clone(), t.dim.clone());
                 t
             }
             _ => {
@@ -778,6 +783,11 @@ impl Checker<'_> {
                         self.pkg.params[i].used = true;
                     }
                     let p = &self.pkg.pkg(&alias).params[i];
+                    if p.is_bool {
+                        let msg = format!("param '{}' là tham số có/không (true | false), không dùng làm số", p.name);
+                        self.err("TYP01", e.start(), &subj, &msg);
+                        return None;
+                    }
                     if !p.has_value {
                         let msg = format!(
                             "param '{}' chưa có giá trị (giá trị mặc định của param không được dùng param khác)",
@@ -857,7 +867,7 @@ fn context_hint(en: &Env) -> &'static str {
         EnvKind::Formula => {}
     }
     if en.row {
-        return "Trong where/sum/mean dùng trường của việc: done, open, cancelled, onTime, late, overdue, key, tagged, isOwner, isParticipant, isManaged, type, group, unit, status, errors, delays, weight, daysLate, tag(\"…\")";
+        return "Trong where/sum/mean dùng trường của việc: done, open, cancelled, onTime, late, overdue, key, tagged, proof, isOwner, isParticipant, isManaged, type, group, unit, status, errors, delays, weight, daysLate, tag(\"…\")";
     }
     ""
 }

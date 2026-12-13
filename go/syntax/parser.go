@@ -232,7 +232,7 @@ func (p *parser) parseTopDecl() Decl {
 		d := p.parseParamDecl()
 		p.endOfItem("khai báo param")
 		return d
-	case MEASURE, KPI, SCALE, GRADING, ORG, TEMPLATE, POLICY:
+	case MEASURE, KPI, SCALE, GRADING, ORG, TEMPLATE, POLICY, DOC:
 		d := p.parseBlockDecl()
 		p.endOfItem("khối " + d.Kind.String())
 		return d
@@ -253,7 +253,7 @@ func (p *parser) parseTopDecl() Decl {
 		if p.peek().Kind == ASSIGN {
 			p.errorf(p.tok.Pos, "không được gán '%s = …' ở cấp tệp; khai báo tham số dùng 'param %s = …'", p.tok.Lit, p.tok.Lit)
 		} else {
-			p.errorf(p.tok.Pos, "không hiểu '%s' ở cấp tệp; cần một khai báo: unit, param, measure, kpi, scale, grading, org, template, policy", p.tok.Lit)
+			p.errorf(p.tok.Pos, "không hiểu '%s' ở cấp tệp; cần một khai báo: unit, param, measure, kpi, scale, grading, org, template, policy, doc", p.tok.Lit)
 		}
 		p.sync()
 		return nil
@@ -262,7 +262,7 @@ func (p *parser) parseTopDecl() Decl {
 		p.errorf(p.tok.Pos, "thừa %s: không có gì đang mở để đóng", p.tok)
 		p.advance()
 	} else {
-		p.errorf(p.tok.Pos, "cần một khai báo (unit, param, measure, kpi, scale, grading, org, template, policy), nhưng gặp %s", p.tok)
+		p.errorf(p.tok.Pos, "cần một khai báo (unit, param, measure, kpi, scale, grading, org, template, policy, doc), nhưng gặp %s", p.tok)
 	}
 	p.sync()
 	return nil
@@ -308,6 +308,9 @@ func (p *parser) parseParamDecl() *ParamDecl {
 	if p.got(IN) {
 		d.Range = p.parseRange("khoảng hợp lệ của param")
 	}
+	if p.tok.Kind == LBRACE {
+		d.Body = p.parseBlock(PARAM)
+	}
 	return d
 }
 
@@ -330,7 +333,7 @@ func (p *parser) parseBlockDecl() *BlockDecl {
 			p.errorf(p.here(), "cần tên sau '%s', nhưng gặp %s", kw, p.tok)
 		}
 		switch kw {
-		case MEASURE, KPI, ORG, TEMPLATE, PART, SCALE, GRADING:
+		case MEASURE, KPI, ORG, TEMPLATE, PART, SCALE, GRADING, DOC:
 			if p.tok.Kind == STRING {
 				d.Title = &StringLit{p.tok.Pos, p.tok.Lit}
 				p.advance()
@@ -362,6 +365,9 @@ func (p *parser) parseBlockDecl() *BlockDecl {
 			p.advance()
 			d.Selector = p.parseExpr()
 		}
+	}
+	if kw == DOC && p.tok.Kind != LBRACE {
+		return d // doc không bắt buộc có thân
 	}
 	if p.tok.Kind != LBRACE {
 		p.errorf(p.here(), "cần '{' để mở thân %s, nhưng gặp %s", kw, p.tok)
@@ -407,7 +413,7 @@ func (p *parser) parseItem(owner Kind) Item {
 		d := p.parseBlockDecl()
 		p.endOfItem("khối " + d.Kind.String())
 		return d
-	case MEASURE, SCALE, GRADING, ORG, TEMPLATE, POLICY, UNIT, PARAM, IMPORT, PACKAGE:
+	case MEASURE, SCALE, GRADING, ORG, TEMPLATE, POLICY, DOC, UNIT, PARAM, IMPORT, PACKAGE:
 		p.errorf(p.tok.Pos, "'%s' chỉ được khai báo ở cấp tệp, không đặt trong khối %s", p.tok.Kind, owner)
 		p.sync()
 		return nil

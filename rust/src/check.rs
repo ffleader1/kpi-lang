@@ -67,8 +67,44 @@ pub(crate) fn freq_rank(v: &str) -> i32 {
 const RESERVED: &[&str] =
     &["tasks", "input", "value", "target", "plan", "prev", "abs", "min", "max", "mean", "clamp", "tag", "coalesce", "org"];
 
-const KPI_SETTINGS: &[&str] =
-    &["formula", "unit", "direction", "levels", "scale", "score", "target", "review", "descriptions", "every", "evidence", "note", "source"];
+const KPI_SETTINGS: &[&str] = &[
+    "formula",
+    "unit",
+    "direction",
+    "levels",
+    "scale",
+    "score",
+    "target",
+    "review",
+    "descriptions",
+    "every",
+    "evidence",
+    "note",
+    "source",
+    "what",
+    "basis",
+];
+
+/// Các thuộc tính mô tả dùng chung cho kpi, measure, part, param.
+const META_KEYS: &[&str] = &["what", "basis", "note"];
+
+fn missing_meta(m: &Meta) -> &'static str {
+    if m.what.is_empty() && m.basis.is_empty() {
+        "chưa ghi đo gì (what) và theo văn bản nào (basis)"
+    } else if m.what.is_empty() {
+        "chưa ghi đo gì (what)"
+    } else {
+        "chưa ghi theo văn bản nào (basis)"
+    }
+}
+
+fn parse_bool_param(raw: &str) -> Option<bool> {
+    match raw.trim() {
+        "true" => Some(true),
+        "false" => Some(false),
+        _ => None,
+    }
+}
 
 impl<'o> Checker<'o> {
     pub fn new(opt: &'o Options) -> Self {
@@ -242,6 +278,8 @@ impl<'o> Checker<'o> {
             match b.kind {
                 Kind::Measure => {
                     let m = Measure {
+                        meta: Meta::default(),
+                        agg: String::new(),
                         name: name_of(&b),
                         title: title(&b.title),
                         pkg: pkg_name.clone(),
@@ -289,6 +327,14 @@ impl<'o> Checker<'o> {
                     }
                 }
                 Kind::Org | Kind::Template => evals.push(b),
+                Kind::Doc => {
+                    let dc = Doc { name: name_of(&b), title: title(&b.title), pos: b.pos.clone(), ..Default::default() };
+                    let idx = self.pkg.docs.len();
+                    if self.declare(&b.name, DeclRef::Doc(idx), b.pos.clone(), "doc") {
+                        self.pkg.docs.push(dc);
+                        self.doc(idx, &b);
+                    }
+                }
                 Kind::Policy => {
                     if policy_decl.is_some() {
                         self.err("REF02", b.pos.clone(), "", "chỉ được có một khối policy");
@@ -364,6 +410,7 @@ impl<'o> Checker<'o> {
             "frequency_consistency",
             "unused",
             "quota",
+            "require_basis",
             "qualitative_max",
             "max_kpis_per_part",
         ];
@@ -420,6 +467,103 @@ impl<'o> Checker<'o> {
         }
     }
 
+    // ───────────────────────── văn bản căn cứ & mô tả ─────────────────────────
+
+    fn doc(&mut self, di: usize, b: &BlockDecl) {
+        let subj = format!("doc {}", self.pkg.docs[di].name);
+        let (set, rest) = self.settings(&b.body, &subj, &["number", "url", "note"]);
+        self.no_items(&rest, &subj);
+        for k in ["number", "url", "note"] {
+            let Some(s) = set.get(k) else { continue };
+            let Some(v) = str_lit(&s.value) else {
+                self.err("TYP01", s.value.start(), &subj, &format!("{} phải là chuỗi", k));
+                continue;
+            };
+            let d = &mut self.pkg.docs[di];
+            match k {
+                "number" => d.number = v.to_string(),
+                "url" => d.url = v.to_string(),
+                _ => d.note = v.to_string(),
+            }
+        }
+    }
+
+    /// Đọc what, note, basis từ các thuộc tính đã lấy ra.
+    fn meta(&mut self, set: &HashMap<String, Setting>, subj: &str) -> Meta {
+        let mut m = Meta::default();
+        for k in ["what", "note"] {
+            let Some(s) = set.get(k) else { continue };
+            match str_lit(&s.value) {
+                Some(v) => {
+                    if k == "what" {
+                        m.what = v.to_string();
+                    } else {
+                        m.note = v.to_string();
+                    }
+                }
+                None => self.errh(
+                    "TYP01",
+                    s.value.start(),
+                    subj,
+                    &format!("{} phải là chuỗi", k),
+                    "vd: what = \"Tỷ lệ việc xong đúng hạn trong các việc đã đến hạn\"",
+                ),
+            }
+        }
+        let Some(s) = set.get("basis") else { return m };
+        let Expr::List(l) = &s.value else {
+            self.errh("TYP01", s.value.start(), subj, "basis là danh sách văn bản căn cứ", "vd: basis = [KH2027(\"PL2 mục XII.15\"), CT57]");
+            return m;
+        };
+        let hint = "vd: KH2027(\"PL2 mục XII.15\")";
+        for e in &l.elems {
+            let (id, at) = match e {
+                Expr::Ident(x) => (x.clone(), String::new()),
+                Expr::Call(x) => {
+                    let fid = match &x.fun {
+                        Expr::Ident(i) => Some(i.clone()),
+                        _ => None,
+                    };
+                    let sl = if x.args.len() == 1 { str_lit(&x.args[0]).map(|s| s.to_string()) } else { None };
+                    match (fid, sl) {
+                        (Some(i), Some(s)) => (i, s),
+                        _ => {
+                            self.errh("TYP02", e.start(), subj, "mỗi căn cứ là tên một doc, có thể kèm vị trí trong văn bản", hint);
+                            continue;
+                        }
+                    }
+                }
+                _ => {
+                    self.errh("TYP01", e.start(), subj, "mỗi căn cứ là tên một doc, có thể kèm vị trí trong văn bản", hint);
+                    continue;
+                }
+            };
+            match self.pkg.names.get(&id.name).map(|n| n.decl) {
+                Some(DeclRef::Doc(di)) => {
+                    self.pkg.docs[di].used = true;
+                    m.basis.push(BasisRef { doc: id.name.clone(), at });
+                }
+                other => {
+                    let msg = match other {
+                        Some(d) => format!("'{}' là {}, không phải doc", id.name, d.kind_name()),
+                        None => {
+                            let docs: Vec<String> = self.pkg.docs.iter().map(|d| d.name.clone()).collect();
+                            format!("'{}' không phải một doc đã khai báo{}", id.name, crate::types::suggest(&id.name, &docs))
+                        }
+                    };
+                    self.errh(
+                        "REF01",
+                        id.pos.clone(),
+                        subj,
+                        &msg,
+                        "Khai báo văn bản: doc KH2027 \"Kế hoạch nhiệm vụ năm 2027 của Bộ\" { number = \"…\" }",
+                    );
+                }
+            }
+        }
+        m
+    }
+
     // ───────────────────────── tham số ─────────────────────────
 
     fn params(&mut self) {
@@ -450,7 +594,40 @@ impl<'o> Checker<'o> {
         for i in 0..self.pkg.params.len() {
             let pname = self.pkg.params[i].name.clone();
             let pd = by_name[&pname].clone();
+            if pd.body.is_some() {
+                let subj = format!("param {}", pname);
+                let (set, rest) = self.settings(&pd.body, &subj, META_KEYS);
+                self.no_items(&rest, &subj);
+                self.pkg.params[i].meta = self.meta(&set, &subj);
+            }
             let Some(default) = &pd.default else { continue };
+            if let Expr::Bool(bl) = default {
+                let subj = format!("param {}", pname);
+                {
+                    let p = &mut self.pkg.params[i];
+                    p.is_bool = true;
+                    p.bool_value = bl.value;
+                    p.raw = expr_string(default);
+                }
+                if let Some(range) = &pd.range {
+                    self.err("PAR02", range.lo.start(), &subj, "tham số có/không (true | false) không có khoảng hợp lệ");
+                }
+                if let Some(raw) = opt_params.get(&pname) {
+                    match parse_bool_param(raw) {
+                        Some(v) => {
+                            let p = &mut self.pkg.params[i];
+                            p.bool_value = v;
+                            p.overridden = true;
+                            p.raw = raw.clone();
+                        }
+                        None => {
+                            let msg = format!("giá trị {} không hợp lệ: tham số có/không chỉ nhận true hoặc false", quote(raw));
+                            self.err("PAR02", tp.clone(), &subj, &msg);
+                        }
+                    }
+                }
+                continue;
+            }
             let Some((v, dim)) = self.const_eval(default, None) else { continue };
             {
                 let p = &mut self.pkg.params[i];
@@ -546,6 +723,21 @@ impl<'o> Checker<'o> {
         };
         let p = ip.params[pi].clone();
         let subj = format!("param {}.{}", alias, name);
+        if p.is_bool {
+            match parse_bool_param(raw) {
+                Some(v) => {
+                    let target = &mut self.pkg.imports.get_mut(alias).unwrap().params[pi];
+                    target.bool_value = v;
+                    target.overridden = true;
+                    target.raw = raw.to_string();
+                }
+                None => {
+                    let msg = format!("giá trị {} không hợp lệ: tham số có/không chỉ nhận true hoặc false", quote(raw));
+                    self.err("PAR02", pos, &subj, &msg);
+                }
+            }
+            return;
+        }
         let (x, errs) = syntax::parse_expr(&format!("(tham số {}.{})", alias, name), raw);
         if !errs.is_empty() {
             let msg = format!("giá trị {} không đọc được: {}", quote(raw), errs[0].msg);
@@ -800,8 +992,11 @@ impl<'o> Checker<'o> {
     fn measure_header(&mut self, mi: usize) {
         let b = self.pkg.measures[mi].decl.clone();
         let subj = format!("measure {}", self.pkg.measures[mi].name);
-        let (set, rest) = self.settings(&b.body, &subj, &["from", "every", "source", "evidence", "scope"]);
+        let (set, rest) =
+            self.settings(&b.body, &subj, &["from", "every", "source", "evidence", "scope", "agg", "what", "basis", "note"]);
         self.no_items(&rest, &subj);
+        let meta = self.meta(&set, &subj);
+        self.pkg.measures[mi].meta = meta;
         let mpos = self.pkg.measures[mi].pos.clone();
         self.pkg.measures[mi].at = set.iter().map(|(k, s)| (k.clone(), s.name.pos.clone())).collect();
         if let Some(ue) = &b.unit {
@@ -861,6 +1056,17 @@ impl<'o> Checker<'o> {
             m.evidence = evidence;
             m.person_only = scope == "person";
             m.scope = scope;
+            m.agg = "last".into();
+        }
+        if let Some(s) = set.get("agg") {
+            let v = ident_of(&s.value).unwrap_or("");
+            if !matches!(v, "last" | "sum" | "mean" | "min" | "max") {
+                self.err("SYN04", s.value.start(), &subj, "agg chỉ nhận: last (kỳ mới nhất) | sum (cộng các kỳ) | mean | min | max");
+            } else if !input {
+                self.err("SYN04", s.value.start(), &subj, "agg chỉ dùng cho measure nhập tay (from = input)");
+            } else {
+                self.pkg.measures[mi].agg = v.to_string();
+            }
         }
         if input {
             if source.is_empty() {
@@ -953,7 +1159,15 @@ impl<'o> Checker<'o> {
                 evidence = v.to_string();
             }
         }
-        let note = set.get("note").and_then(|s| str_lit(&s.value)).unwrap_or("").to_string();
+        let meta = self.meta(&set, &subj);
+        let note = meta.note.clone();
+        let mut source = String::new();
+        if let Some(s) = set.get("source") {
+            match str_lit(&s.value) {
+                Some(v) => source = v.to_string(),
+                None => self.err("TYP01", s.value.start(), &subj, "source phải là chuỗi mô tả nguồn số liệu"),
+            }
+        }
         let mut descr = Vec::new();
         if let Some(s) = set.get("descriptions") {
             match &s.value {
@@ -974,6 +1188,8 @@ impl<'o> Checker<'o> {
         k.every = every;
         k.evidence = evidence;
         k.note = note;
+        k.meta = meta;
+        k.source = source;
         k.descr = descr;
         k.at = at;
         k.set = set;
@@ -1312,6 +1528,7 @@ impl<'o> Checker<'o> {
             grading: None,
             parts: Vec::new(),
             capped_by: String::new(),
+            watch: Vec::new(),
             locals: BTreeMap::new(),
         };
         if kind == "org" {
@@ -1340,7 +1557,7 @@ impl<'o> Checker<'o> {
     fn eval_body(&mut self, ev: &mut Eval, b: &BlockDecl) {
         let kind = ev.kind.clone();
         let subj = format!("{} {}", kind, ev.name);
-        let allowed: &[&str] = if kind == "template" { &["grading", "capped_by"] } else { &["grading"] };
+        let allowed: &[&str] = if kind == "template" { &["grading", "watch", "capped_by"] } else { &["grading", "watch"] };
         let (set, rest) = self.settings(&b.body, &subj, allowed);
         if let Some(s) = set.get("grading") {
             match self.resolve(&s.value) {
@@ -1359,6 +1576,9 @@ impl<'o> Checker<'o> {
             } else {
                 ev.capped_by = "org".into();
             }
+        }
+        if let Some(s) = set.get("watch") {
+            self.watch(ev, &s.value, &subj);
         }
         if kind == "template" {
             if let Some(sel) = &b.selector {
@@ -1379,7 +1599,7 @@ impl<'o> Checker<'o> {
                         "SYN04",
                         it.start(),
                         &subj,
-                        &format!("trong {} chỉ có grading{} và các part", kind, extra),
+                        &format!("trong {} chỉ có grading{}, watch và các part", kind, extra),
                         "KPI đặt trong part: part ten \"Tiêu đề\" 70% { kpi … }",
                     );
                     continue;
@@ -1424,8 +1644,47 @@ impl<'o> Checker<'o> {
         }
     }
 
+    /// Chỉ báo theo dõi của org/template — tính và hiện giá trị, không vào điểm.
+    fn watch(&mut self, ev: &mut Eval, e: &Expr, subj: &str) {
+        let Expr::List(l) = e else {
+            self.errh("TYP01", e.start(), subj, "watch là danh sách KPI", "vd: watch = [ViecQuaHan, ViecSapDenHan]");
+            return;
+        };
+        for x in &l.elems {
+            let r = match self.resolve(x) {
+                Some(Res { alias, decl: DeclRef::Kpi(i) }) => KpiRef { alias, id: KpiId::Top(i) },
+                _ => {
+                    let msg = format!("'{}' không phải một kpi đã khai báo", expr_string(x));
+                    self.err("REF01", x.start(), subj, &msg);
+                    continue;
+                }
+            };
+            if r.alias.is_none() {
+                self.kpi_mut(r.id).used = true;
+            }
+            let k = self.pkg.kpi(&r);
+            let (kname, has_formula, person_only) = (k.name.clone(), k.formula.is_some(), k.person_only);
+            if !has_formula {
+                let msg = format!("kpi '{}' không có formula nên không theo dõi được", kname);
+                self.err("TYP01", x.start(), subj, &msg);
+                continue;
+            }
+            if ev.kind == "org" && person_only {
+                let msg = format!("kpi '{}' dùng dữ liệu của từng người, không dùng được trong org", kname);
+                self.errh("CTX01", x.start(), subj, &msg, "Đặt chỉ báo này trong watch của template.");
+                continue;
+            }
+            if ev.watch.contains(&r) {
+                self.err("REF02", x.start(), subj, &format!("kpi '{}' ghi hai lần trong watch", kname));
+                continue;
+            }
+            ev.watch.push(r);
+        }
+    }
+
     fn part(&mut self, ev: &mut Eval, b: &BlockDecl) -> Part {
         let mut p = Part {
+            meta: Meta::default(),
             name: name_of(b),
             title: title(&b.title),
             pos: b.pos.clone(),
@@ -1444,7 +1703,8 @@ impl<'o> Checker<'o> {
                 }
             }
         }
-        let (set, rest) = self.settings(&b.body, &subj, &["score", "review"]);
+        let (set, rest) = self.settings(&b.body, &subj, &["score", "review", "what", "basis", "note"]);
+        p.meta = self.meta(&set, &subj);
         for it in &rest {
             match it {
                 Item::Block(x) => {
@@ -1672,6 +1932,36 @@ impl<'o> Checker<'o> {
                 let msg = format!("khai báo nhưng không được dùng trong org/template nào (dùng: use {})", name);
                 self.err("USE01", pos, &format!("kpi {}", name), &msg);
             }
+        }
+        let ds: Vec<(bool, Pos, String)> = self.pkg.docs.iter().map(|d| (d.used, d.pos.clone(), d.name.clone())).collect();
+        for (used, pos, name) in ds {
+            if !used {
+                self.err("USE01", pos, &format!("doc {}", name), "khai báo nhưng không nơi nào lấy làm căn cứ (basis)");
+            }
+        }
+        // thiếu mô tả / căn cứ (policy require_basis)
+        for id in self.all_kpis() {
+            let k = self.kpi(id);
+            if (k.used || k.local) && (k.meta.what.is_empty() || k.meta.basis.is_empty()) {
+                let (pos, subj, msg) = (k.pos.clone(), format!("kpi {}", k.name), missing_meta(&k.meta));
+                self.errh(
+                    "DOC01",
+                    pos,
+                    &subj,
+                    msg,
+                    "Thêm what = \"…\" (đo gì, viết cho người đọc) và basis = [Doc(\"vị trí\")] (theo văn bản nào).",
+                );
+            }
+        }
+        let ms: Vec<(Pos, String, &'static str)> = self
+            .pkg
+            .measures
+            .iter()
+            .filter(|m| m.used && (m.meta.what.is_empty() || m.meta.basis.is_empty()))
+            .map(|m| (m.pos.clone(), m.name.clone(), missing_meta(&m.meta)))
+            .collect();
+        for (pos, name, msg) in ms {
+            self.errh("DOC01", pos, &format!("measure {}", name), msg, "Thêm what = \"…\" và basis = [Doc(\"vị trí\")].");
         }
         // tần suất
         for id in self.all_kpis() {

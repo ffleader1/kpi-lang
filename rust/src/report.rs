@@ -4,10 +4,10 @@ use crate::check::pct;
 use crate::data::Data;
 use crate::diag::Diagnostics;
 use crate::eval::{Ctx, Evaluator, Subject, Undef};
-use crate::program::{Eval, GradingRef, Package, PartItem};
+use crate::program::{DeclRef, Eval, GradingRef, Package, PartItem};
 use crate::scoring::{level_of_score, score_value};
-use crate::syntax::Pos;
-use crate::units::fmt_num;
+use crate::syntax::{Expr, Pos};
+use crate::units::{builtin, fmt_num, Dim, Unit};
 use serde::{Serialize, Serializer};
 use std::collections::HashMap;
 
@@ -48,6 +48,52 @@ pub struct ItemResult {
     pub weight: f64,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub note: String,
+    /// các số thành phần của công thức (tử số, mẫu số, measure, kế hoạch…), theo thứ tự trong công thức
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub terms: Vec<Term>,
+    /// ngưỡng ngay dưới và ngay trên giá trị (chỉ KPI chấm theo levels)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub threshold: Option<Threshold>,
+}
+
+/// Một số thành phần của công thức, theo đơn vị hiển thị (task = số việc; thời gian = ngày).
+#[derive(Clone, Debug, Serialize)]
+pub struct Term {
+    pub label: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value: Option<f64>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub unit: String,
+}
+
+/// Ngưỡng gần nhất dưới (≤) và trên (>) giá trị KPI, theo đơn vị hiển thị.
+#[derive(Clone, Debug, Serialize)]
+pub struct Threshold {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub below: Option<ThresholdMark>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub above: Option<ThresholdMark>,
+}
+
+/// Một ngưỡng và tên mức mà ngưỡng đó mở ra (theo chiều tích cực của KPI).
+#[derive(Clone, Debug, Serialize)]
+pub struct ThresholdMark {
+    pub value: f64,
+    pub level_name: String,
+}
+
+/// Một chỉ báo theo dõi (không tính điểm).
+#[derive(Clone, Debug, Serialize)]
+pub struct WatchResult {
+    pub kpi: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub title: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value: Option<f64>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub unit: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub note: String,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -85,6 +131,8 @@ pub struct EvalResult {
     pub capped_from: String,
     #[serde(serialize_with = "null_if_empty")]
     pub parts: Vec<PartResult>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub watch: Vec<WatchResult>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -254,7 +302,8 @@ impl<'a> Evaluator<'a> {
                 self.d.add("DAT01", fp.clone(), "tasks", &msg, "");
             }
             if t.status == "done" && t.done.is_none() {
-                self.d.add("DAT01", fp.clone(), "tasks", &format!("{}: đã xong nhưng thiếu ngày done", t.code), "");
+                let msg = format!("{}: đã xong nhưng thiếu ngày done (không tính là đúng hạn hay trễ hạn)", t.code);
+                self.d.add("DAT06", fp.clone(), "tasks", &msg, "");
             }
             if t.due.is_none() {
                 self.d.add("DAT01", fp.clone(), "tasks", &format!("{}: thiếu hạn (due)", t.code), "");
@@ -284,6 +333,7 @@ impl<'a> Evaluator<'a> {
             grade: String::new(),
             capped_from: String::new(),
             parts: Vec::new(),
+            watch: Vec::new(),
         };
         let subj = s.id.clone();
         let mut parts = Vec::new();
@@ -335,6 +385,19 @@ impl<'a> Evaluator<'a> {
             parts.push(Weighted { w: p.weight, s: pr.score });
             res.parts.push(pr);
         }
+        for r in &ev.watch {
+            let owner = self.pkg.pkg(&r.alias);
+            let k = owner.kpi_in(r.id);
+            let mut wr = WatchResult { kpi: k.name.clone(), title: k.title.clone(), value: None, unit: k.unit.to_string(), note: String::new() };
+            if r.alias.is_some() {
+                wr.kpi = format!("{}.{}", k.pkg, k.name);
+            }
+            match self.kpi_value(owner, k, s) {
+                Ok(v) => wr.value = Some(v / unit_scale(k.unit.scale)),
+                Err(e) => wr.note = e.msg,
+            }
+            res.watch.push(wr);
+        }
         let (sc, cov) = self.aggregate(&parts);
         res.score = sc;
         // làm tròn 12 chữ số: tổng trọng số 0.3+0.2+… ra 0.9999999999999999 thay vì 1
@@ -377,6 +440,8 @@ impl<'a> Evaluator<'a> {
             score: None,
             weight: it.weight,
             note: String::new(),
+            terms: Vec::new(),
+            threshold: None,
         };
         if it.kpi.alias.is_some() {
             ir.kpi = format!("{}.{}", k.pkg, k.name);
@@ -395,7 +460,9 @@ impl<'a> Evaluator<'a> {
             }
             return ir;
         }
-        let v = match self.kpi_value(owner, k, s) {
+        let r = self.kpi_value(owner, k, s);
+        ir.terms = self.terms(owner, k, s);
+        let v = match r {
             Ok(v) => v,
             Err(e) => {
                 self.report(&Some(e.clone()), subj);
@@ -409,6 +476,7 @@ impl<'a> Evaluator<'a> {
                 let (lvl, sc) = score_value(k, v);
                 ir.level = lvl;
                 ir.score = Some(sc);
+                ir.threshold = threshold(k, v);
             }
             "score" => {
                 let mut c = Ctx::new(owner, s);
@@ -442,6 +510,73 @@ impl<'a> Evaluator<'a> {
             _ => {}
         }
         ir
+    }
+
+    /// Các số thành phần của công thức KPI — mỗi phép tính trên tập việc (count, sum, mean, min,
+    /// max), mỗi measure, plan()/prev() và KPI được tham chiếu — theo thứ tự xuất hiện, không lặp.
+    /// Số không tính được thì không có value.
+    fn terms(&mut self, owner: &'a Package, k: &'a crate::program::Kpi, s: &Subject<'a>) -> Vec<Term> {
+        let Some(f) = &k.formula else { return Vec::new() };
+        let mut nodes: Vec<(&'a Expr, Unit)> = Vec::new();
+        let c = Ctx::new(owner, s);
+        self.term_nodes(f, &c, owner, &mut nodes);
+        let mut out: Vec<Term> = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        for (x, unit) in nodes {
+            let label = crate::words::words(owner, x);
+            if !seen.insert(label.clone()) {
+                continue;
+            }
+            let mut t = Term { label, value: None, unit: unit.to_string() };
+            if unit.dim.dimensionless() && unit.scale == 1.0 {
+                t.unit = String::new(); // số trơn (vd tổng hệ số)
+            }
+            if let Ok(v) = self.eval(x, &c) {
+                if !v.missing() {
+                    t.value = Some(v.n() / unit_scale(unit.scale));
+                }
+            }
+            out.push(t);
+        }
+        out
+    }
+
+    fn term_nodes(&self, x: &'a Expr, c: &Ctx<'a, '_>, owner: &'a Package, out: &mut Vec<(&'a Expr, Unit)>) {
+        match x {
+            Expr::Paren(n) => self.term_nodes(&n.x, c, owner, out),
+            Expr::Unary(n) => self.term_nodes(&n.x, c, owner, out),
+            Expr::Binary(n) => {
+                self.term_nodes(&n.x, c, owner, out);
+                self.term_nodes(&n.y, c, owner, out);
+            }
+            Expr::Ident(_) | Expr::Selector(_) => match self.lookup_decl(x, c) {
+                Some((p, DeclRef::Measure(i))) => out.push((x, p.measures[i].unit.clone())),
+                Some((p, DeclRef::Kpi(i))) => out.push((x, p.kpis[i].unit.clone())),
+                _ => {}
+            },
+            Expr::Call(n) => {
+                if let Expr::Selector(_) = &n.fun {
+                    if self.lookup_decl(&n.fun, c).is_none() {
+                        if let Some(dim) = owner.term_dims.get(&n.lparen) {
+                            out.push((x, term_unit(dim)));
+                        }
+                        return;
+                    }
+                }
+                if let Expr::Ident(id) = &n.fun {
+                    if id.name == "plan" || id.name == "prev" {
+                        if let Some((p, DeclRef::Measure(i))) = n.args.first().and_then(|a| self.lookup_decl(a, c)) {
+                            out.push((x, p.measures[i].unit.clone()));
+                        }
+                        return;
+                    }
+                }
+                for a in &n.args {
+                    self.term_nodes(a, c, owner, out);
+                }
+            }
+            _ => {}
+        }
     }
 
     fn target(&self, k: &crate::program::Kpi, s: &Subject<'a>, pos: &Pos) -> Result<f64, Undef> {
@@ -510,6 +645,38 @@ impl<'a> Evaluator<'a> {
             }
         }
     }
+}
+
+/// Ngưỡng gần nhất ≤ v và ngưỡng gần nhất > v (theo giá trị số), kèm tên mức mà mỗi ngưỡng mở ra.
+fn threshold(k: &crate::program::Kpi, v: f64) -> Option<Threshold> {
+    let sc = k.scale.as_ref()?;
+    if k.thresholds.is_empty() {
+        return None;
+    }
+    let mut t = Threshold { below: None, above: None };
+    let us = unit_scale(k.unit.scale);
+    for (i, &b) in k.thresholds.iter().enumerate() {
+        let mark = ThresholdMark { value: b / us, level_name: sc.levels[i + 1].name.clone() };
+        if b <= v + 1e-12 {
+            if t.below.as_ref().map_or(true, |x| b > x.value * us) {
+                t.below = Some(mark);
+            }
+        } else if t.above.as_ref().map_or(true, |x| b < x.value * us) {
+            t.above = Some(mark);
+        }
+    }
+    Some(t)
+}
+
+/// Đơn vị hiển thị của một phép tính trên tập việc: task, ngày (thời gian), hoặc đơn vị gốc.
+fn term_unit(d: &Dim) -> Unit {
+    if *d == Dim::one("time") {
+        return builtin("day").unwrap();
+    }
+    if d.dimensionless() {
+        return builtin("1").unwrap();
+    }
+    Unit::new(d.clone(), 1.0, &d.to_string())
 }
 
 fn unit_scale(s: f64) -> f64 {

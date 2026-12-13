@@ -84,6 +84,7 @@ pub enum Kind {
     Part,
     Use,
     Policy,
+    Doc,
     For,
     In,
     True,
@@ -140,6 +141,7 @@ impl Kind {
             Part => "part",
             Use => "use",
             Policy => "policy",
+            Doc => "doc",
             For => "for",
             In => "in",
             True => "true",
@@ -181,6 +183,7 @@ pub fn soft_keyword(s: &str) -> Option<Kind> {
         "part" => Kind::Part,
         "use" => Kind::Use,
         "policy" => Kind::Policy,
+        "doc" => Kind::Doc,
         _ => return None,
     })
 }

@@ -10,8 +10,19 @@
 // (mặc định 1). Mức trừ mỗi lỗi lớn / mỗi lần chậm là tham số, đổi được từ ngoài.
 package nd335
 
-param mucTruMoiLoi "Mức trừ điểm chất lượng cho mỗi lỗi lớn của một sản phẩm" = 25% in 0%..100%
-param mucTruMoiLanCham "Mức trừ điểm tiến độ cho mỗi lần chậm không có lý do khách quan" = 25% in 0%..100%
+doc ND335 "Nghị định 335/2025/NĐ-CP về theo dõi, đánh giá, xếp loại chất lượng cơ quan hành chính nhà nước và công chức" {
+	number = "335/2025/NĐ-CP"
+	note = "Hiệu lực từ 01/01/2026"
+}
+
+param mucTruMoiLoi "Mức trừ điểm chất lượng cho mỗi lỗi lớn của một sản phẩm" = 25% in 0%..100% {
+	what = "Mỗi lỗi lớn lãnh đạo ghi nhận trên một sản phẩm trừ bấy nhiêu điểm chất lượng của sản phẩm đó"
+	basis = [ND335("tiêu chí chất lượng (b)")]
+}
+param mucTruMoiLanCham "Mức trừ điểm tiến độ cho mỗi lần chậm không có lý do khách quan" = 25% in 0%..100% {
+	what = "Mỗi lần sản phẩm xong chậm (không có lý do khách quan) trừ bấy nhiêu điểm tiến độ của sản phẩm đó"
+	basis = [ND335("tiêu chí tiến độ (c)")]
+}
 
 // Xếp loại theo thang 100 điểm (90 điểm viết là 90%).
 grading XepLoai {
@@ -35,18 +46,24 @@ scale Muc5 {
 
 // a — Số lượng: sản phẩm (quy đổi) đã hoàn thành / sản phẩm được giao. Tối đa 100%.
 kpi SoLuong "Số lượng kết quả thực hiện nhiệm vụ (a)" {
+	what = "Trong các việc mình là người thực hiện chính, phần đã hoàn thành so với phần được giao, quy đổi theo hệ số sản phẩm; tối đa 100%"
+	basis = [ND335("tiêu chí số lượng (a)")]
 	formula = tasks.where(isOwner && done).sum(weight) / tasks.where(isOwner && !cancelled).sum(weight)
 	score = min(value, 100%)
 }
 
 // b — Chất lượng: trung bình trên các sản phẩm đã xong, mỗi lỗi lớn trừ mucTruMoiLoi.
 kpi ChatLuong "Chất lượng kết quả thực hiện nhiệm vụ (b)" {
+	what = "Trung bình trên các việc mình là người thực hiện chính đã xong: mỗi sản phẩm 100%, trừ đi mức trừ cho mỗi lỗi lớn lãnh đạo ghi nhận"
+	basis = [ND335("tiêu chí chất lượng (b)")]
 	formula = tasks.where(isOwner && done).mean(max(0, 1 - mucTruMoiLoi * errors))
 	score = value
 }
 
 // c — Tiến độ: trung bình trên các sản phẩm đã xong, mỗi lần chậm không lý do khách quan trừ mucTruMoiLanCham.
 kpi TienDo "Tiến độ kết quả thực hiện nhiệm vụ (c)" {
+	what = "Trung bình trên các việc mình là người thực hiện chính đã xong: mỗi sản phẩm 100%, trừ đi mức trừ cho mỗi lần chậm không có lý do khách quan"
+	basis = [ND335("tiêu chí tiến độ (c)")]
 	formula = tasks.where(isOwner && done).mean(max(0, 1 - mucTruMoiLanCham * delays))
 	score = value
 }
@@ -54,6 +71,8 @@ kpi TienDo "Tiến độ kết quả thực hiện nhiệm vụ (c)" {
 // d — Kết quả của lĩnh vực/đơn vị phụ trách (cho lãnh đạo): tỷ lệ việc trong phạm vi quản lý
 // đã hoàn thành đúng hạn.
 kpi LinhVucPhuTrach "Kết quả lĩnh vực, đơn vị phụ trách (d)" {
+	what = "Trong các việc thuộc phạm vi mình quản lý (phòng, lĩnh vực phụ trách), phần đã xong đúng hạn so với tổng số việc chưa huỷ"
+	basis = [ND335("tiêu chí kết quả lĩnh vực, đơn vị phụ trách (d) của lãnh đạo")]
 	formula = tasks.where(isManaged && done && onTime).count() / tasks.where(isManaged && !cancelled).count()
 	score = min(value, 100%)
 }

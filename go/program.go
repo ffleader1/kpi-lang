@@ -46,15 +46,43 @@ type Package struct {
 	Templates []*Eval
 	Policy    *Policy
 	Imports   map[string]*Package // bí danh → gói
+	Docs      []*Doc              // văn bản căn cứ (doc)
 
-	names map[string]any // không gian tên cấp tệp
+	names    map[string]any     // không gian tên cấp tệp
+	termDims map[syntax.Pos]Dim // thứ nguyên của các phép tính trên tập việc (cho Term)
+}
+
+// Doc: một văn bản căn cứ (doc Ten "Tiêu đề" { number = "…", url = "…" }).
+type Doc struct {
+	Name, Title string
+	Number      string
+	URL         string
+	Note        string
+	Pos         syntax.Pos
+	used        bool
+}
+
+// BasisRef: một căn cứ: văn bản (doc) và vị trí trong văn bản (tùy chọn), vd KH2027("PL2 mục XII.15").
+type BasisRef struct {
+	Doc string
+	At  string
+}
+
+// Meta: phần mô tả cho người đọc (what, basis, note) của kpi, measure, part, param.
+type Meta struct {
+	What  string
+	Note  string
+	Basis []BasisRef
 }
 
 // Lookup tìm một khai báo cấp tệp theo tên.
 func (p *Package) Lookup(name string) any { return p.names[name] }
 
 type Param struct {
+	Meta
 	Name, Title string
+	Bool        bool // tham số có/không (true | false)
+	BoolValue   bool
 	Pkg         string
 	owner       *Package
 	Pos         syntax.Pos
@@ -67,7 +95,9 @@ type Param struct {
 }
 
 type Measure struct {
+	Meta
 	Name, Title string
+	Agg         string // last | sum | mean | min | max (gộp các kỳ của số nhập tay)
 	Pkg         string
 	owner       *Package
 	Pos         syntax.Pos
@@ -86,6 +116,8 @@ type Measure struct {
 }
 
 type KPI struct {
+	Meta
+	Source      string
 	Name, Title string
 	Pkg         string
 	owner       *Package
@@ -133,6 +165,7 @@ type PartItem struct {
 }
 
 type Part struct {
+	Meta
 	Name, Title string
 	Pos         syntax.Pos
 	Weight      float64 // 0..1
@@ -151,6 +184,7 @@ type Eval struct {
 	Grading     *Grading
 	Parts       []*Part
 	CappedBy    string // "org" = xếp loại không cao hơn tổ chức
+	Watch       []*KPI // chỉ báo theo dõi, không tính điểm
 	locals      map[string]*KPI
 }
 
@@ -305,7 +339,7 @@ func loadStd(name string) (*Package, error) {
 func Compile(files []*syntax.File, opt Options) (*Package, *Diags) {
 	pol := defaultPolicy()
 	d := &Diags{policy: pol}
-	pkg := &Package{Units: NewUnitTable(), Imports: map[string]*Package{}, names: map[string]any{}, Policy: pol}
+	pkg := &Package{Units: NewUnitTable(), Imports: map[string]*Package{}, names: map[string]any{}, Policy: pol, termDims: map[syntax.Pos]Dim{}}
 	c := &checker{pkg: pkg, d: d, opt: opt}
 	for _, f := range files {
 		if f == nil {

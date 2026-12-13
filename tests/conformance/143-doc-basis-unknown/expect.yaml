@@ -1,0 +1,7 @@
+desc: basis nhắc tên không phải doc (gợi ý tên gần đúng); vị trí phải là chuỗi; doc không ai dùng là USE01
+diags:
+- warning USE01@2:1
+- warning USE01@6:1
+- error REF01@13:11
+- error REF01@13:16
+- error TYP02@13:19

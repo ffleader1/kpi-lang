@@ -1,0 +1,3 @@
+desc: param có thể có thân { what, basis, note }
+diags:
+- error SYN04@4:2

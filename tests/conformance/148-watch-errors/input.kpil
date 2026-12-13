@@ -1,0 +1,24 @@
+package t
+grading G {
+	"Tốt" >= 80%
+	"Đạt" >= 50%
+	"Kém" < 50%
+}
+kpi K "Tỷ lệ xong" {
+	formula = tasks.where(done).count() / tasks.count()
+	score = value
+}
+kpi R {
+	review = {self: 100%}
+}
+kpi Q {
+	formula = tasks.where(isOwner).count()
+	score = min(value / (1 task), 1)
+}
+org O {
+	grading = G
+	watch = [K, R, Q, khong, K]
+	part p 100% {
+		use K
+	}
+}

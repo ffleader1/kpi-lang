@@ -1,0 +1,38 @@
+package t
+policy {
+	require_basis = warning
+}
+doc KH "Kế hoạch"
+grading G {
+	"Tốt" >= 80%
+	"Đạt" >= 50%
+	"Kém" < 50%
+}
+kpi K {
+	what = "Việc đã xong"
+	formula = tasks.where(done).count() / tasks.count()
+	score = value
+}
+kpi K2 {
+	what = "Đủ cả hai"
+	basis = [KH]
+	formula = tasks.where(done).count() / tasks.count()
+	score = value
+}
+unit truong
+measure m "Số trường" truong {
+	from = input
+	every = year
+	source = "Báo cáo"
+}
+org O {
+	grading = G
+	part p 100% {
+		use K
+		use K2
+		kpi L {
+			formula = m / plan(m)
+			score = value
+		}
+	}
+}

@@ -16,6 +16,7 @@ pub mod syntax;
 mod types;
 mod unicode_tables;
 pub mod units;
+pub mod words;
 pub mod yaml;
 
 pub use data::{load_data, load_data_file, Data, DataError};

@@ -276,8 +276,8 @@ fn ir() {
     for k in ["kpil_ir", "package", "params", "measures", "kpis", "org", "templates"] {
         assert!(m.get(k).is_some(), "IR thiếu khóa {:?}", k);
     }
-    assert!(ir.params.iter().any(|p| p.name == "orgShare" && (p.value - 0.5).abs() < 1e-12), "IR không mang giá trị tham số truyền vào");
-    assert!(kpil::goenc::to_yaml(&ir).starts_with("kpil_ir: \"2\"\n"));
+    assert!(ir.params.iter().any(|p| p.name == "orgShare" && (p.value.as_f64().unwrap_or(0.0) - 0.5).abs() < 1e-12), "IR không mang giá trị tham số truyền vào");
+    assert!(kpil::goenc::to_yaml(&ir).starts_with("kpil_ir: \"3\"\n"));
     // gói chuẩn đã import nằm trong khóa std
     let src = "package s\nimport \"kpil/nd335\"\ntemplate T for title == \"CV\" {\n grading = nd335.XepLoai\n part p 100% { use nd335.ChatLuong }\n}\n";
     let (sp, d) = kpil::compile_source("s.kpil", src, &Options::default());

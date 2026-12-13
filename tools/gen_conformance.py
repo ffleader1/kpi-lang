@@ -1276,6 +1276,187 @@ reviews:
     p: {self: 90%}
 '''), data_diags=["warning DAT05"], scores={"org": 0.75})
 
+# ═══════════════════════════ v3: doc, what/basis, watch, có/không, agg, proof ═══════════════════════════
+DOCS = '''doc KH "Kế hoạch năm" {
+	number = "QĐ 1/QĐ-X"
+	url = "https://example.org/kh"
+}
+doc LUAT "Luật"'''
+case("doc-basis-ok", P(DOCS + "\n" + G + '''
+kpi K "Tỷ lệ xong" {
+	what = "Việc đã xong trên tổng số việc"
+	basis = [KH("PL2 mục 3"), LUAT]
+	formula = tasks.where(done).count() / tasks.count()
+	score = value
+}
+org O {
+	grading = G
+	part p 100% {
+		what = "Kết quả"
+		basis = [KH]
+		use K
+	}
+}
+'''), [], desc="doc có hoặc không có thân; basis là tên doc, có thể kèm vị trí")
+case("doc-basis-unknown", P(DOCS + "\n" + G + '''
+kpi K {
+	basis = [KHH, G, KH(1)]
+	formula = tasks.where(done).count() / tasks.count()
+	score = value
+}
+''' + ORG), ["warning USE01@2:1", "warning USE01@6:1", "error REF01@13:11", "error REF01@13:16", "error TYP02@13:19"],
+     desc="basis nhắc tên không phải doc (gợi ý tên gần đúng); vị trí phải là chuỗi; doc không ai dùng là USE01")
+case("doc-what-not-string", P(G + '''
+kpi K {
+	what = 1
+	formula = tasks.where(done).count() / tasks.count()
+	score = value
+}
+''' + ORG), ["error TYP01@8:9"])
+case("doc-require-basis", P('''
+policy {
+	require_basis = warning
+}
+doc KH "Kế hoạch"
+''' + G + '''
+kpi K {
+	what = "Việc đã xong"
+	formula = tasks.where(done).count() / tasks.count()
+	score = value
+}
+kpi K2 {
+	what = "Đủ cả hai"
+	basis = [KH]
+	formula = tasks.where(done).count() / tasks.count()
+	score = value
+}
+unit truong
+measure m "Số trường" truong {
+	from = input
+	every = year
+	source = "Báo cáo"
+}
+org O {
+	grading = G
+	part p 100% {
+		use K
+		use K2
+		kpi L {
+			formula = m / plan(m)
+			score = value
+		}
+	}
+}
+'''), ["warning DOC01@11:1", "warning DOC01@23:1", "warning DOC01@33:3"], desc="policy require_basis: KPI và measure được dùng mà thiếu what hoặc basis (mặc định luật này tắt)")
+case("doc-param-body", P('''
+param muc "Mục tiêu" = 90% in 50%..100% {
+	what = "Mức đạt yêu cầu"
+	color = 1
+}
+''' + G + "\n" + K.replace("score = value", "score = min(value / muc, 1)") + "\n" + ORG), ["error SYN04@4:2"],
+     desc="param có thể có thân { what, basis, note }")
+case("watch-ok", P(G + "\n" + K + '''
+kpi QuaHan "Việc quá hạn" {
+	formula = tasks.where(overdue).count()
+	score = min(value / (1 task), 1)
+}
+org O {
+	grading = G
+	watch = [QuaHan]
+	part p 100% {
+		use K
+	}
+}
+'''), [], data=D(T4), data_diags=[], scores={"org": 0.75},
+     desc="watch: chỉ báo theo dõi, được tính và hiện nhưng không vào điểm; KPI chỉ nằm trong watch vẫn là đã dùng")
+case("watch-errors", P(G + "\n" + K + '''
+kpi R {
+	review = {self: 100%}
+}
+kpi Q {
+	formula = tasks.where(isOwner).count()
+	score = min(value / (1 task), 1)
+}
+org O {
+	grading = G
+	watch = [K, R, Q, khong, K]
+	part p 100% {
+		use K
+	}
+}
+'''), ["error TYP01@20:14", "error CTX01@20:17", "error REF01@20:20", "error REF02@20:27"], desc="watch: tên phải là kpi có formula, không dùng KPI cá nhân trong org, không ghi trùng")
+case("param-bool", P(G + '''
+param chat "Chặt: cần ngày xong" = false
+kpi K {
+	formula = tasks.where(done && (onTime || !chat)).count() / tasks.count()
+	score = value
+}
+''' + ORG), [], data=D(T4 + "\n  - {code: T5, unit: A, owner: cv1, status: done, due: 2026-03-01}"), data_diags=["warning DAT06"],
+     items={"org/p/K": {"value": 80, "score": 0.8}}, desc="Tham số có/không dùng làm điều kiện; việc xong thiếu ngày xong là cảnh báo DAT06")
+case("param-bool-override", P(G + '''
+param chat "Chặt" = false
+kpi K {
+	formula = tasks.where(done && (onTime || !chat)).count() / tasks.count()
+	score = value
+}
+''' + ORG), [], params={"chat": "true"}, data=D(T4), data_diags=[],
+     items={"org/p/K": {"value": 50, "score": 0.5}}, desc="Truyền true/false từ ngoài: chat = true thì chỉ việc có ngày xong không muộn hơn hạn")
+case("param-bool-bad", P(G + '''
+param chat = true in 0..1
+kpi K {
+	formula = tasks.where(done).count() / tasks.count()
+	score = min(value / chat, 1)
+}
+''' + ORG), ["error PAR02@7:22", "error TYP01@10:20"], desc="Tham số có/không không có khoảng, không dùng làm số")
+case("param-bool-override-bad", P(G + '''
+param chat = false
+kpi K {
+	formula = tasks.where(done && !chat).count() / tasks.count()
+	score = value
+}
+''' + ORG), ["error PAR02"], params={"chat": "1"})
+case("task-proof", P(G + '''
+kpi K {
+	formula = tasks.where(done && proof).count() / tasks.where(done).count()
+	score = value
+}
+''' + ORG), [], data=D(T4.replace("done: 2026-02-20}", "done: 2026-02-20, proof: true}")).replace("kpil_data: 2", "kpil_data: 3"), data_diags=[],
+     items={"org/p/K": {"value": 100 / 3, "score": 1 / 3}}, desc="Trường proof: việc có minh chứng sản phẩm")
+MAGG = '''
+unit su
+measure suCo "Sự cố" su {
+	from = input
+	every = month
+	agg = AGG
+	source = "Báo cáo"
+}
+kpi K {
+	formula = suCo
+	score = min(value / (10 su), 1)
+}
+''' + ORG
+MDATA = '''
+measures:
+  suCo:
+    periods:
+      - {period: 2026-01, actual: 2}
+      - {period: 2026-02, actual: 3}
+      - {period: 2026-03}
+      - {period: 2026-04, actual: 5}
+'''
+for agg, val in (("sum", 10), ("mean", 10 / 3), ("last", 5), ("max", 5), ("min", 2)):
+    case("measure-agg-" + agg, P(G + MAGG.replace("AGG", agg)), [], data=D(T4, MDATA), data_diags=[],
+         items={"org/p/K": {"value": val}}, desc=f"agg = {agg}: gộp các kỳ trong periods (kỳ thiếu số thì bỏ qua)")
+case("measure-agg-bad", P(G + MAGG.replace("AGG", "avg").replace("formula = suCo", "formula = suCo + tu * (1 su) / (1 task)") + '''
+measure tu "Tự tính" task {
+	from = tasks.count()
+	agg = sum
+}
+'''), ["error SYN04@11:8", "error SYN04@26:8"])
+case("measure-agg-evidence", P(G + MAGG.replace("AGG", "sum").replace('source = "Báo cáo"', 'source = "Báo cáo"\n\tevidence = required')), [],
+     data=D(T4, MDATA.replace("actual: 2}", "actual: 2, evidence: a.pdf}")), data_diags=["error DAT04"], scores={"org": None},
+     desc="evidence = required: mọi kỳ được gộp phải có minh chứng")
+
 # ═══════════════════════════ ghi ra đĩa ═══════════════════════════
 def main():
     for d in glob.glob(os.path.join(ROOT, "[0-9]*")):

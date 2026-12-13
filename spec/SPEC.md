@@ -1,4 +1,11 @@
-# Đặc tả ngôn ngữ KPIL — phiên bản 2
+# Đặc tả ngôn ngữ KPIL — phiên bản 3
+
+> **Mới ở phiên bản 3** (13/12/2026): văn bản căn cứ `doc` và mô tả cho người đọc `what` / `basis` /
+> `note` trên kpi, measure, part, param (§6.10), luật `DOC01` (policy `require_basis`); chỉ báo theo
+> dõi `watch` (§6.7); tham số có/không `true | false` (§6.1); trường `proof` của việc (§7.5); gộp số
+> nhiều kỳ `agg` + `periods` (§6.5, §11); IR v3 có `docs`, `formula_words`, `what`, `basis`, `watch`
+> (§12); báo cáo có `terms`, `threshold`, `watch` (§12.1); việc xong thiếu ngày xong là cảnh báo
+> `DAT06` (trước là `DAT01`). Bộ KPI và số liệu viết cho phiên bản 2 vẫn đọc và chấm như cũ.
 
 KPIL (*KPI Language*) là ngôn ngữ để **viết ra** một bộ chỉ tiêu (KPI) cùng **cách tính điểm**, rồi
 cho máy **kiểm chứng** bộ chỉ tiêu ấy có nhất quán không, giống tinh thần Lean: viết đặc tả trước,
@@ -130,7 +137,7 @@ Phân biệt hoa thường. ✅ `tyLeXong`, `doanhThu_2026`, `tỷLệ` (đượ
 ### 3.3 Từ khóa
 
 - **Từ khóa cứng** (không bao giờ làm tên): `package import for in true false`.
-- **Từ khóa mềm**: `unit param measure kpi scale grading org template part use policy`.
+- **Từ khóa mềm**: `unit param measure kpi scale grading org template part use policy doc`.
   Ở **đầu một dòng** (cấp tệp hoặc trong khối), một từ khóa mềm là từ khóa **trừ khi** ngay sau nó
   là `=` hoặc `:`; khi đó nó là tên thuộc tính. Ở mọi chỗ khác nó là tên bình thường.
   ```kpil
@@ -207,12 +214,12 @@ PackageClause = "package" ident .
 ImportDecl  = "import" [ ident ] string .
 
 TopDecl     = UnitDecl | ParamDecl | PolicyDecl | ScaleDecl | GradingDecl
-            | MeasureDecl | KpiDecl | OrgDecl | TemplateDecl .
+            | MeasureDecl | KpiDecl | OrgDecl | TemplateDecl | DocDecl .
 
 UnitDecl    = "unit" UnitItem { "," UnitItem } .
 UnitItem    = ident [ "=" Expr ] .                       (* có "=" là bí danh *)
 
-ParamDecl   = "param" ident [ title ] "=" AddExpr [ "in" AddExpr ".." AddExpr ] .
+ParamDecl   = "param" ident [ title ] "=" AddExpr [ "in" AddExpr ".." AddExpr ] [ Block ] .   (* Block: what, basis, note *)
 
 PolicyDecl  = "policy" Block .
 ScaleDecl   = "scale" ident [ title ] Block .            (* level …, step = … *)
@@ -222,6 +229,7 @@ KpiDecl     = "kpi" ident [ title ] [ "weight" AddExpr ] Block .   (* weight ch�
 OrgDecl     = "org" ident [ title ] Block .
 TemplateDecl= "template" ident [ title ] "for" Expr Block .
 PartDecl    = "part" ident [ title ] AddExpr Block .     (* chỉ trong org/template *)
+DocDecl     = "doc" ident [ title ] [ Block ] .          (* văn bản căn cứ; thân tùy chọn *)
 
 Block       = "{" { Item ";" } "}" .
 Item        = Setting | UseStmt | LevelStmt | GradeStmt | LimitStmt | KpiDecl | PartDecl .
@@ -337,6 +345,11 @@ Thuộc tính lạ trong một khối là `SYN04`; khai báo một thuộc tính
 param tuDanhGia "Tỷ lệ tự đánh giá" = 30% in 0%..50%
 param hanXuLy = 48 hour in 1 hour..30 day
 param heSo = 2
+param canNgayXong "Cần ngày xong để tính đúng hạn" = false      // có/không (v3)
+param mucTieu "Mục tiêu giải ngân" = 95% in 50%..100% {          // kèm mô tả (v3, §6.10)
+	what = "Tỷ lệ giải ngân phải đạt đến 31/12"
+	basis = [KH2027("Điều 2 khoản 3")]
+}
 ```
 - Giá trị mặc định là **biểu thức hằng** (số, %, đại lượng, tham số khác, `+ - * /`). `TYP03` nếu không hằng.
 - `in lo..hi` (tùy chọn): khoảng hợp lệ, cùng đơn vị với mặc định (`UNI03`), `lo ≤ hi` và mặc định
@@ -344,6 +357,10 @@ param heSo = 2
 - Đơn vị của tham số là đơn vị của giá trị mặc định.
 - Dùng được ở mọi biểu thức: công thức, ngưỡng, trọng số part, tỷ lệ review, score.
 - Giá trị có thể đổi từ ngoài mà **không sửa tệp** — xem §9.
+- **Tham số có/không** (v3): giá trị mặc định là `true` hoặc `false`. Có kiểu đúng/sai, dùng được
+  trong điều kiện (`tasks.where(done && (onTime || !canNgayXong))`), **không** dùng làm số (`TYP01`),
+  **không** có khoảng `in` (`PAR02`). Truyền từ ngoài bằng `"true"` / `"false"` (giá trị khác: `PAR02`).
+- Thân `{ … }` tùy chọn chỉ nhận `what`, `basis`, `note` (§6.10).
 
 ### 6.2 `policy` — chính sách kiểm tra
 
@@ -410,6 +427,8 @@ measure soTruong "Số trường đã áp dụng" truong {
 | `source` | chuỗi | Ai đo, lấy từ đâu. Bắt buộc với `input` (`REQ01`). |
 | `evidence` | `required` `optional` `none` | Mặc định `none`. `required`: thiếu minh chứng thì số không được tính (`DAT04`). |
 | `scope` | `org` `person` | Mặc định `org`. `person`: mỗi người một số (ghi trong `person_measures`). |
+| `agg` | `last` `sum` `mean` `min` `max` | (v3) Chỉ với `input`. Khi số liệu ghi theo từng kỳ con (`periods`, §11) thì gộp các kỳ: `last` (mặc định) kỳ cuối danh sách, `sum` cộng (vd số sự cố cả năm), `mean` trung bình (vd thời gian hoạt động trung bình các tháng), `min`, `max`. Kỳ thiếu số thì bỏ qua. |
+| `what`, `basis`, `note` | | (v3) Mô tả cho người đọc, §6.10. |
 
 ### 6.6 `kpi` — chỉ tiêu
 
@@ -435,7 +454,8 @@ Thuộc tính đầy đủ:
 | `review` | `{ self: a%, manager: b%, superior: c% }`, tổng 100% (`WGT04`). |
 | `descriptions` | Danh sách chuỗi mô tả từng mức (cho người chấm tay). |
 | `every` | Tần suất theo dõi; dày hơn measure đầu vào là `FRQ01`. |
-| `evidence`, `note`, `source` | Ghi chú. |
+| `evidence`, `note`, `source` | Ghi chú. `source` (chuỗi): số liệu lấy từ đâu. |
+| `what`, `basis` | (v3) Đo gì và theo văn bản nào, §6.10. |
 
 Với levels, trình kiểm tra **chứng minh** (không chỉ thử vài giá trị) rằng hàm chấm, với mọi giá
 trị thực: nằm trong thang, đơn điệu theo chiều tích cực, và đạt được mọi level (`SCL03` nếu không).
@@ -466,6 +486,10 @@ template LanhDaoPhong "Lãnh đạo cấp phòng" for title in ["TP", "PTP"] {
   loại của tổ chức (hạ xuống, ghi chú `CAP01`).
 - Tổng trọng số các part = 100% (`WGT01` cho org, `WGT03` cho template).
 - Phần chấm tay (part review và KPI review) chiếm quá `qualitative_max` tổng điểm → `QUA01`.
+- `watch = [K1, K2, …]` (v3, tùy chọn): **chỉ báo theo dõi** — KPI được tính và in trong báo cáo
+  (`watch`, §12.1) nhưng **không** vào điểm. Mỗi tên phải là kpi có `formula` (`REF01`, `TYP01`),
+  không ghi trùng (`REF02`); KPI cá nhân không dùng trong `watch` của org (`CTX01`). KPI chỉ nằm
+  trong `watch` vẫn tính là đã dùng (không `USE01`).
 
 ### 6.8 `part` — phần đánh giá
 
@@ -485,6 +509,7 @@ part chung "Tiêu chí chung" 30% {
 }
 ```
 - Trọng số part **phải** ghi bằng % (`UNI03`).
+- Thuộc tính `what`, `basis`, `note` (v3, §6.10) dùng được ở mọi part.
 - Một part là **một trong hai**: (a) danh sách KPI (`use`/`kpi`), có thể kèm `score`; (b) `review`.
   Trộn là `SYN04`; part trống là `REQ03`.
 - **Trọng số KPI trong part**, chỉ dùng một kiểu (`WGT05` nếu trộn):
@@ -498,6 +523,37 @@ part chung "Tiêu chí chung" 30% {
 
 `use Ten [weight w]` hoặc `use goi.Ten [weight w]`. Tên phải là một kpi (`REF01`). Dùng một KPI
 hai lần trong cùng part là `REF02`.
+
+### 6.10 `doc`, `what`, `basis`, `note` — đo gì, theo văn bản nào (v3)
+
+Mỗi KPI nên nói rõ cho người đọc **nó đo cái gì** và **theo văn bản nào**, để chương trình nhúng
+(dashboard) hiện được phần giải thích (nút "?") mà không phải viết lại ở chỗ khác.
+
+```kpil
+doc KH2027 "Kế hoạch nhiệm vụ năm 2027 của Bộ GDĐT" {
+	number = "QĐ …/QĐ-BGDĐT"
+	url = "https://…"
+	note = "Dự thảo trình xin ý kiến"
+}
+doc CT57 "Chỉ thị 57-CT/TW"                       // thân tùy chọn
+
+kpi BoGiaoDungHan "Nhiệm vụ Bộ giao xong đúng hạn" {
+	what = "Trong các nhiệm vụ Bộ giao đã đến hạn, phần (quy đổi theo hệ số) đã xong đúng hạn"
+	basis = [KH2027("Điều 2 khoản 1; PL2 mục XII"), CT57]
+	source = "Việc trên dashboard gắn tag KH27"
+	formula = …
+}
+```
+
+- `doc Ten "Tiêu đề" { number, url, note }`: một văn bản căn cứ. Tên chung không gian tên cấp tệp
+  (`REF02` nếu trùng). Các thuộc tính đều là chuỗi (`TYP01`). Doc không nơi nào nhắc tới: `USE01`.
+- `what` (chuỗi): đo cái gì, viết bằng lời cho người đọc. `note` (chuỗi): ghi chú thêm.
+- `basis` (danh sách): mỗi phần tử là tên một doc (`CT57`) hoặc tên doc kèm **vị trí trong văn bản**
+  dạng `KH2027("PL2 mục XII.15")`. Tên không phải doc: `REF01` (kèm gợi ý); dạng khác: `TYP01`/`TYP02`.
+- Dùng được trong: `kpi`, `measure`, `part`, thân của `param`.
+- **`DOC01`** (policy `require_basis`, **mặc định tắt**): KPI được dùng (trong part hoặc watch, gồm cả
+  KPI lồng) hoặc measure được dùng mà thiếu `what` hoặc `basis`. Bộ KPI cần truy được tới văn bản
+  thì bật: `policy { require_basis = warning }` (hoặc `error`).
 
 ---
 
@@ -587,6 +643,7 @@ Trường của một việc (ngữ cảnh row):
 | `overdue` | đúng/sai | còn mở và hạn < ngày chốt `as_of` |
 | `key` | đúng/sai | việc trọng điểm (★) |
 | `tagged` | đúng/sai | có ít nhất một tag (Nghị quyết / NV quan trọng) |
+| `proof` | đúng/sai | (v3) việc có minh chứng sản phẩm (trường `proof` của việc trong số liệu) |
 | `type` | chuỗi | `chien_luoc` `trong_tam` `thuong_xuyen` `phat_sinh` |
 | `group` | chuỗi | nhóm A/B/C/D |
 | `unit` `status` `code` | chuỗi | đơn vị (phòng), trạng thái, mã việc |
@@ -717,6 +774,7 @@ policy {
 | `require_target` | mức độ | error | `REQ03` |
 | `frequency_consistency` | mức độ | warning | `FRQ01` |
 | `unused` | mức độ | warning | `USE01` |
+| `require_basis` | mức độ | **off** | `DOC01` (v3) |
 | `quota` | mức độ | warning | `QTA01` |
 | `qualitative_max` | % | 50% | Ngưỡng của `QUA01` |
 | `max_kpis_per_part` | số nguyên dương | 10 | Ngưỡng của `WGT06` |
@@ -730,7 +788,7 @@ Giá trị sai là `POL01`. Luật không có khóa policy là luật cứng, kh
 Số liệu **một kỳ**. YAML được đọc chặt: khóa lạ (gõ sai) là lỗi.
 
 ```yaml
-kpil_data: 2
+kpil_data: 3                                  # 2 hoặc 3 (3 có thêm proof, periods)
 period: {from: 2026-01-01, to: 2026-12-31}   # bắt buộc
 as_of: 2026-12-11                             # ngày chốt (mặc định = period.to)
 params:                                       # (tùy chọn) giá trị tham số, §9
@@ -755,11 +813,16 @@ tasks:                                        # việc trên dashboard
     delays: 0                # số lần chậm không lý do khách quan
     weight: 1                # hệ số quy đổi (mặc định 1)
     key: true                # trọng điểm
+    proof: true              # (v3) có minh chứng sản phẩm
 
 measures:                                     # measure nhập tay của tổ chức
   soTruong: 1840                              # chỉ số thực hiện
   giaiNgan: {actual: "41.2 tyDong", plan: "47.5 tyDong", prev: "39 tyDong",
              evidence: "gs://kpi-evidence/2026/giai-ngan.pdf"}
+  suCo:                                       # (v3) theo từng kỳ con, cũ → mới; gộp theo agg
+    periods:
+      - {period: 2026-01, actual: 2, evidence: "gs://…/t1.pdf"}
+      - {period: 2026-02, actual: 0, evidence: "gs://…/t2.pdf"}
 
 person_measures:                              # measure scope = person
   cv-ql-1: {soBaiViet: 12}
@@ -773,6 +836,11 @@ reviews:                                      # điểm chấm tay
 targets:                                      # target = input: mục tiêu riêng từng người
   cv-ql-1: {SoBaiViet: 10}
 ```
+
+**`periods`** (v3): khi có, số `actual` / `plan` của measure lấy từ các kỳ trong danh sách, gộp theo
+`agg` của measure (§6.5); `prev` vẫn lấy ở cấp measure. Kỳ không có số của trường cần thì bỏ qua;
+không kỳ nào có thì `DAT02`. Measure `evidence = required` thì **mỗi kỳ được dùng** phải có `evidence`
+(`DAT04`). Khóa lạ trong một kỳ được bỏ qua (như trong measure).
 
 ### 11.1 Con số trong số liệu
 
@@ -818,8 +886,45 @@ chương trình khác dùng mà không phải tự viết bộ phân tích cú p
 | `{call: "min", args: [...]}` | Gọi hàm |
 | `{method: "where", recv: x, args: [...]}` | Gọi phương thức trên tập việc |
 
-Khóa cấp cao nhất: `kpil_ir` (phiên bản, hiện là `"2"`), `package`, `imports`, `units`, `params`,
-`measures`, `kpis`, `scales`, `gradings`, `org`, `templates`, `std`. Xem kiểu `IR` trong `ir.go`.
+Khóa cấp cao nhất: `kpil_ir` (phiên bản, hiện là `"3"`), `package`, `imports`, `units`, `params`,
+`measures`, `kpis`, `scales`, `gradings`, `org`, `templates`, `docs`, `std`. Xem kiểu `IR` trong `ir.go`.
+
+Thêm ở v3 (mọi khóa mới đều **có thể vắng**, chương trình đọc IR phải chịu được khi thiếu):
+
+| Ở đâu | Khóa |
+|---|---|
+| cấp cao nhất | `docs: [{name, title, number, url, note}]` (gói chuẩn: trong `std.<bí danh>.docs`) |
+| `kpis[]`, `local_kpis[]` | `what`, `note`, `source`, `basis: [{doc, at}]`, `formula_words` (công thức bằng lời, §12.2) |
+| `parts[]` | `what`, `note`, `basis` |
+| `measures[]` | `agg` (chỉ measure nhập tay), `what`, `note`, `basis` |
+| `params[]` | `type: "bool"` cho tham số có/không — khi đó `value` là `true`/`false` và không có `unit`; `what`, `note`, `basis` |
+| `org`, `templates[]` | `watch: ["Ten", "goi.Ten"]` |
+
+### 12.1 Báo cáo chấm điểm (v3)
+
+`kpil score --json` trả `{issues, report}`. Thêm ở v3 trong `report`:
+
+- Mỗi KPI trong `parts[].items[]`:
+  - `terms: [{label, value, unit}]` — **các số thành phần** của công thức, theo thứ tự xuất hiện,
+    không lặp: mỗi phép `count/sum/mean/min/max` trên tập việc, mỗi measure, mỗi `plan(m)`/`prev(m)`,
+    mỗi KPI được tham chiếu. `label` là phần công thức đó viết bằng lời (§12.2). `value` theo đơn vị
+    hiển thị: `count` có `unit: "task"`; tổng thời gian ra `day`; số trơn (vd tổng hệ số) không có
+    `unit`; measure theo đơn vị khai báo. Không tính được (thiếu số liệu…) thì không có `value`.
+  - `threshold: {below, above}` (chỉ KPI chấm theo levels): ngưỡng gần nhất **≤** giá trị và gần nhất
+    **>** giá trị, mỗi cái `{value, level_name}` — `value` theo đơn vị hiển thị, `level_name` là mức
+    mà ngưỡng đó mở ra theo chiều tích cực. Ở mức thấp nhất thì không có `below` (KPI `up`), ở mức
+    cao nhất không có `above`.
+- Mỗi org/người: `watch: [{kpi, title, value, unit, note}]` — chỉ báo theo dõi (§6.7), không vào điểm.
+
+### 12.2 Công thức bằng lời
+
+`formula_words` và nhãn `terms[].label` viết công thức bằng tiếng Việt, giống hệt nhau ở mọi bản cài
+đặt: `tasks.where(c)` → `việc [c]`, `.count()` → `số việc [c]`, `.sum(x)` → `tổng x của việc [c]`
+(`mean` → trung bình, `min` → nhỏ nhất, `max` → lớn nhất); `&&` → `và`, `||` → `hoặc`, `==` → `là`,
+`!=` → `khác`, `in` → `thuộc`; trường việc theo nghĩa (`done` → "đã xong", `!cancelled` → "chưa huỷ",
+`onTime` → "xong đúng hạn", `proof` → "có minh chứng sản phẩm", `isOwner` → "mình là người thực hiện
+chính"…); `tag("X")` → `gắn X`; `plan(m)` → `kế hoạch m`; tên measure, param, kpi thay bằng tiêu đề.
+Bảng đầy đủ: `words.go`.
 
 **Hai cách cho bản cài đặt khác** (ví dụ Rust trong dashboard): (1) đọc IR do `kpil` sinh ra — đơn
 giản nhất; (2) tự viết bộ phân tích theo §3–§4 và chạy bộ kiểm thử tuân thủ §15.
@@ -880,18 +985,20 @@ thêm**, không phải đầu dòng sau.
 | `TPL01` | error | — | Hai template có thể cùng áp cho một người |
 | `QUA01` | warning | `qualitative_max` | Phần chấm tay (review) chiếm tỷ trọng vượt trần |
 | `USE01` | warning | `unused` | Khai báo nhưng không được dùng |
+| `DOC01` | off | `require_basis` | KPI hoặc measure thiếu mô tả đo gì (what) hoặc văn bản căn cứ (basis) |
 | `DAT01` | error | — | Số liệu không hợp lệ |
 | `DAT02` | error | — | Thiếu số liệu |
 | `DAT03` | warning | — | Không tính được (chia cho 0, tập việc rỗng…) |
 | `DAT04` | error | — | Thiếu minh chứng bắt buộc |
 | `DAT05` | warning | — | Dữ liệu nhắc tới thứ không có trong bộ KPI |
+| `DAT06` | warning | — | Việc đã xong nhưng thiếu ngày xong |
 | `TPL02` | warning | — | Người không khớp template nào, hoặc khớp nhiều template |
 | `QTA01` | warning | `quota` | Vượt giới hạn tỷ lệ xếp loại (limit) |
 | `CAP01` | info | — | Xếp loại bị giới hạn bởi kết quả của tổ chức |
 
 Nhóm mã: `SYN` cú pháp · `PKG` gói · `REF` tên · `TYP` kiểu · `CTX` ngữ cảnh · `UNI` đơn vị ·
 `THR` ngưỡng · `SCL` thang/xếp loại · `WGT` trọng số · `PAR` tham số · `POL` policy · `REQ` thiếu
-thuộc tính · `FRQ` tần suất · `TPL` template · `QUA` chấm tay · `USE` không dùng · `DAT` số liệu ·
+thuộc tính · `FRQ` tần suất · `TPL` template · `QUA` chấm tay · `USE` không dùng · `DOC` mô tả, căn cứ · `DAT` số liệu ·
 `QTA` hạn mức xếp loại · `CAP` trần xếp loại. Mã `DAT`, `TPL02`, `QTA01`, `CAP01` chỉ xuất hiện
 khi chấm điểm (`kpil score`).
 
@@ -946,7 +1053,9 @@ Bộ ca được sinh bằng `python3 tools/gen_conformance.py`; thêm ca mới 
 9. `org` không có vai trò `manager` — dùng `self` và `superior`.
 10. Trọng số part cộng đủ 100%; trọng số KPI trong part dùng 1–3 **hoặc** % (đủ 100%), không trộn.
 11. Không ghi tên người trong KPIL; chọn người bằng `template … for title in [...]`.
-12. Cấu hình hay đổi (tỷ lệ 30/70, mục tiêu năm…) đặt thành `param` để đổi từ ngoài.
+12. Cấu hình hay đổi (tỷ lệ 30/70, mục tiêu năm…) đặt thành `param` để đổi từ ngoài; lựa chọn có/không dùng `param x = false`.
+13. KPI dùng để đánh giá thật thì ghi `what` (đo gì) và `basis` (theo văn bản nào, khai báo bằng `doc`); bật `policy { require_basis = warning }` để máy nhắc.
+14. Số cần theo dõi nhưng không chấm điểm: đặt vào `watch = [...]` của org/template, đừng nhét vào part.
 
 ### 16.2 Đúng và sai
 

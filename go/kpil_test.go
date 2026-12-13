@@ -408,7 +408,7 @@ func TestIR(t *testing.T) {
 	// tham số truyền vào phải nằm trong IR
 	found := false
 	for _, p := range ir.Params {
-		if p.Name == "orgShare" && math.Abs(p.Value-0.5) < 1e-12 {
+		if v, ok := p.Value.(float64); p.Name == "orgShare" && ok && math.Abs(v-0.5) < 1e-12 {
 			found = true
 		}
 	}

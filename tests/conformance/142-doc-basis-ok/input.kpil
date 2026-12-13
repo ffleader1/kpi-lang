@@ -1,0 +1,25 @@
+package t
+doc KH "Kế hoạch năm" {
+	number = "QĐ 1/QĐ-X"
+	url = "https://example.org/kh"
+}
+doc LUAT "Luật"
+grading G {
+	"Tốt" >= 80%
+	"Đạt" >= 50%
+	"Kém" < 50%
+}
+kpi K "Tỷ lệ xong" {
+	what = "Việc đã xong trên tổng số việc"
+	basis = [KH("PL2 mục 3"), LUAT]
+	formula = tasks.where(done).count() / tasks.count()
+	score = value
+}
+org O {
+	grading = G
+	part p 100% {
+		what = "Kết quả"
+		basis = [KH]
+		use K
+	}
+}

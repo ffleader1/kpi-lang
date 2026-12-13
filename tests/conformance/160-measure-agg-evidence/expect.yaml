@@ -1,0 +1,6 @@
+desc: 'evidence = required: mọi kỳ được gộp phải có minh chứng'
+diags: []
+data_diags:
+- error DAT04
+scores:
+  org: null

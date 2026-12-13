@@ -2,7 +2,7 @@
 
 use crate::check::EPS;
 use crate::gofmt::{go_max, go_min};
-use crate::data::{Data, Person, Task};
+use crate::data::{Data, MValue, PeriodValue, Person, Task};
 use crate::diag::Diagnostics;
 use crate::program::{DeclRef, Kpi, Measure, Package, Review};
 use crate::syntax::{expr_string, CallExpr, Expr, Ident, Kind, Pos};
@@ -122,6 +122,10 @@ impl<'a> Evaluator<'a> {
         tr.push(crate::explain::TaskSet { expr, tasks: ts.iter().map(|t| t.code.clone()).collect() });
     }
 
+    pub(crate) fn lookup_decl(&self, x: &Expr, c: &Ctx<'a, '_>) -> Option<(&'a Package, DeclRef)> {
+        self.lookup(x, c)
+    }
+
     fn lookup(&self, x: &Expr, c: &Ctx<'a, '_>) -> Option<(&'a Package, DeclRef)> {
         let pkg = c.pkg;
         match x {
@@ -223,6 +227,7 @@ impl<'a> Evaluator<'a> {
 
     fn decl(&mut self, d: Option<(&'a Package, DeclRef)>, at: &Expr, c: &Ctx<'a, '_>) -> R<'a> {
         match d {
+            Some((p, DeclRef::Param(i))) if p.params[i].is_bool => Ok(V::Bool(p.params[i].bool_value)),
             Some((p, DeclRef::Param(i))) => Ok(V::Num(p.params[i].value)),
             Some((p, DeclRef::Measure(i))) => self.measure(p, &p.measures[i], c.sub, "actual").map(V::Num),
             Some((p, DeclRef::Kpi(i))) => self.kpi_value(p, &p.kpis[i], c.sub).map(V::Num),
@@ -243,6 +248,7 @@ impl<'a> Evaluator<'a> {
             "overdue" => V::Bool(!done && t.status != "cancelled" && matches!(t.due, Some(du) if du < as_of)),
             "key" => V::Bool(t.key),
             "tagged" => V::Bool(!t.tags.is_empty()),
+            "proof" => V::Bool(t.proof),
             "type" => V::Str(t.r#type.clone()),
             "group" => V::Str(t.group.clone()),
             "unit" => V::Str(t.unit.clone()),
@@ -493,6 +499,9 @@ impl<'a> Evaluator<'a> {
         let Some(mv) = mv else {
             return Err(undef("DAT02", format!("thiếu số liệu {} của measure '{}' ({}.{})", lbl, m.name, where_, m.name), m.pos.clone()));
         };
+        if !mv.periods.is_empty() && field != "prev" {
+            return self.measure_periods(m, mv, field, &where_, lbl);
+        }
         if m.evidence == "required" && mv.evidence.is_empty() {
             let key = format!("{}.{}", where_, m.name);
             return Err(undef(
@@ -517,6 +526,57 @@ impl<'a> Evaluator<'a> {
             .units
             .quantity(&q.raw, &m.unit)
             .map_err(|msg| undef("DAT01", format!("measure '{}' ({}): {}", m.name, field, msg), self.data.pos(q.line)))
+    }
+
+    /// Số của measure nhập tay ghi theo từng kỳ con (periods), gộp theo agg: last = kỳ cuối danh sách,
+    /// sum = cộng, mean = trung bình, min/max. Kỳ thiếu số của field thì bỏ qua; measure
+    /// evidence = required thì mọi kỳ được dùng phải có minh chứng.
+    fn measure_periods(&mut self, m: &Measure, mv: &MValue, field: &str, where_: &str, lbl: &str) -> Result<f64, Undef> {
+        let mut used: Vec<&PeriodValue> =
+            mv.periods.iter().filter(|pv| if field == "plan" { pv.plan.is_some() } else { pv.actual.is_some() }).collect();
+        if m.agg == "last" && used.len() > 1 {
+            used = vec![used[used.len() - 1]];
+        }
+        let mut xs = Vec::new();
+        for pv in used {
+            let q = if field == "plan" { pv.plan.as_ref().unwrap() } else { pv.actual.as_ref().unwrap() };
+            if m.evidence == "required" && pv.evidence.is_empty() {
+                return Err(undef(
+                    "DAT04",
+                    format!(
+                        "measure '{}' bắt buộc có minh chứng nhưng kỳ {} ({}.{}.periods) chưa có evidence",
+                        m.name, pv.period, where_, m.name
+                    ),
+                    self.data.pos(pv.line),
+                ));
+            }
+            let v = self.pkg.units.quantity(&q.raw, &m.unit).map_err(|msg| {
+                undef("DAT01", format!("measure '{}' kỳ {} ({}): {}", m.name, pv.period, field, msg), self.data.pos(q.line))
+            })?;
+            xs.push(v);
+        }
+        if xs.is_empty() {
+            return Err(undef(
+                "DAT02",
+                format!("thiếu số liệu {} của measure '{}' ({}.{}.periods)", lbl, m.name, where_, m.name),
+                self.data.pos(mv.line),
+            ));
+        }
+        Ok(match m.agg.as_str() {
+            "sum" | "mean" => {
+                let mut t = 0.0;
+                for x in &xs {
+                    t += x;
+                }
+                if m.agg == "mean" {
+                    t /= xs.len() as f64;
+                }
+                t
+            }
+            "min" => slice_min(&xs),
+            "max" => slice_max(&xs),
+            _ => xs[xs.len() - 1],
+        })
     }
 
     pub fn kpi_value(&mut self, owner: &'a Package, k: &'a Kpi, s: &Subject<'a>) -> Result<f64, Undef> {

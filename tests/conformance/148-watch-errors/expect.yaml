@@ -1,0 +1,6 @@
+desc: 'watch: tên phải là kpi có formula, không dùng KPI cá nhân trong org, không ghi trùng'
+diags:
+- error TYP01@20:14
+- error CTX01@20:17
+- error REF01@20:20
+- error REF02@20:27

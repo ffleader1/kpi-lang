@@ -94,7 +94,8 @@ flags `--param`, `--data`, `--person`, `--json`, `--full`.
 | `scoring.rs` | `scoring.go` | threshold scoring, monotonicity check |
 | `data.rs` | `data.go` | YAML data (SPEC §11) |
 | `eval.rs` | `eval.go` | expression evaluation over the data |
-| `report.rs` | `report.go` | scoring, aggregation, quotas, reports |
+| `report.rs` | `report.go` | scoring, aggregation, quotas, reports (terms, threshold, watch) |
+| `words.rs` | `words.go` | formulas in plain Vietnamese (`formula_words`, term labels) |
 | `ir.rs` | `ir.go` | IR (SPEC §12) |
 | `bin/kpil.rs` | `cmd/kpil/main.go` | the `kpil` command |
 | `yaml.rs` | (`yaml.v3`) | YAML decoding with exactly `yaml.v3`'s rules |

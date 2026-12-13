@@ -1,0 +1,5 @@
+desc: 'policy require_basis: KPI và measure được dùng mà thiếu what hoặc basis (mặc định luật này tắt)'
+diags:
+- warning DOC01@11:1
+- warning DOC01@23:1
+- warning DOC01@33:3

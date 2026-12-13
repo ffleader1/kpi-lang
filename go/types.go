@@ -92,7 +92,7 @@ func (en *env) sub(row bool) *env {
 
 // Trường của một việc (trong tasks.where(...), tasks.sum(...) …).
 var taskFields = map[string]Type{
-	"done": tBool, "tagged": tBool, "open": tBool, "cancelled": tBool, "paused": tBool, "onTime": tBool, "late": tBool, "overdue": tBool, "key": tBool,
+	"done": tBool, "tagged": tBool, "proof": tBool, "open": tBool, "cancelled": tBool, "paused": tBool, "onTime": tBool, "late": tBool, "overdue": tBool, "key": tBool,
 	"isOwner": tBool, "isParticipant": tBool, "isManaged": tBool,
 	"type": tStr, "group": tStr, "unit": tStr, "status": tStr, "code": tStr,
 	"errors": num(Dim{}), "delays": num(Dim{}), "weight": num(Dim{}), "daysLate": num(Dim{"time": 1}),
@@ -285,7 +285,7 @@ func contextHint(en *env) string {
 		return "Trong score của part dùng: tên các KPI trong part và param."
 	}
 	if en.row {
-		return "Trong where/sum/mean dùng trường của việc: done, open, cancelled, onTime, late, overdue, key, tagged, isOwner, isParticipant, isManaged, type, group, unit, status, errors, delays, weight, daysLate, tag(\"…\")"
+		return "Trong where/sum/mean dùng trường của việc: done, open, cancelled, onTime, late, overdue, key, tagged, proof, isOwner, isParticipant, isManaged, type, group, unit, status, errors, delays, weight, daysLate, tag(\"…\")"
 	}
 	return ""
 }
@@ -321,6 +321,9 @@ func (c *checker) declType(d any, at syntax.Expr, en *env) Type {
 	switch v := d.(type) {
 	case *Param:
 		v.used = true
+		if v.Bool {
+			return tBool
+		}
 		return num(v.Unit.Dim)
 	case *Measure:
 		if en.kind != eFormula || en.row {
@@ -540,6 +543,7 @@ func (c *checker) methodType(m *syntax.Ident, x *syntax.CallExpr, en *env) Type 
 		if !need(0) {
 			return tBad
 		}
+		c.pkg.termDims[x.Lparen] = Dim{"task": 1}
 		return num(Dim{"task": 1})
 	case "sum", "mean", "min", "max":
 		if !need(1) {
@@ -553,6 +557,7 @@ func (c *checker) methodType(m *syntax.Ident, x *syntax.CallExpr, en *env) Type 
 			c.err("TYP01", x.Args[0].Start(), en.subj, fmt.Sprintf("%s(…) cần biểu thức số trên mỗi việc, nhưng gặp %s", m.Name, t))
 			return tBad
 		}
+		c.pkg.termDims[x.Lparen] = t.Dim
 		return t
 	}
 	c.err("REF01", m.Pos, en.subj, fmt.Sprintf("tập việc không có phương thức '%s'%s (có: where, count, sum, mean, min, max)", m.Name, suggest(m.Name, sortedKeys(taskMethods))))
@@ -674,6 +679,10 @@ func (c *checker) constEval(e syntax.Expr, ce *envConst) (float64, Dim, bool) {
 	case *syntax.Ident, *syntax.SelectorExpr:
 		if p, ok := c.resolve(x).(*Param); ok {
 			p.used = true
+			if p.Bool {
+				c.err("TYP01", x.Start(), subj, fmt.Sprintf("param '%s' là tham số có/không (true | false), không dùng làm số", p.Name))
+				return 0, nil, false
+			}
 			if p.Unit.Name == "" && p.Unit.Dim == nil {
 				c.err("TYP03", x.Start(), subj, fmt.Sprintf("param '%s' chưa có giá trị (giá trị mặc định của param không được dùng param khác)", p.Name))
 				return 0, nil, false

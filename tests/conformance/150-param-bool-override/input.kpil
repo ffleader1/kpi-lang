@@ -1,0 +1,17 @@
+package t
+grading G {
+	"Tốt" >= 80%
+	"Đạt" >= 50%
+	"Kém" < 50%
+}
+param chat "Chặt" = false
+kpi K {
+	formula = tasks.where(done && (onTime || !chat)).count() / tasks.count()
+	score = value
+}
+org O {
+	grading = G
+	part p 100% {
+		use K
+	}
+}

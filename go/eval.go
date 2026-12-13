@@ -211,6 +211,9 @@ func (e *evaluator) units(c *ectx) *UnitTable {
 func (e *evaluator) decl(d any, at syntax.Expr, c *ectx) (Value, *undef) {
 	switch v := d.(type) {
 	case *Param:
+		if v.Bool {
+			return boolV(v.BoolValue), nil
+		}
 		return numV(v.Value), nil
 	case *Measure:
 		x, err := e.measure(v, c.sub, "actual")
@@ -244,6 +247,8 @@ func (e *evaluator) taskField(t *Task, name string, s *subject) (Value, bool) {
 		return boolV(t.Key), true
 	case "tagged":
 		return boolV(len(t.Tags) > 0), true
+	case "proof":
+		return boolV(t.Proof), true
 	case "type":
 		return Value{K: TStr, S: t.Type}, true
 	case "group":
@@ -531,6 +536,9 @@ func (e *evaluator) measure(m *Measure, s *subject, field string) (float64, *und
 	if mv == nil {
 		return 0, &undef{"DAT02", fmt.Sprintf("thiếu số liệu %s của measure '%s' (%s.%s)", lbl, m.Name, where, m.Name), m.Pos}
 	}
+	if len(mv.Periods) > 0 && field != "prev" {
+		return e.measurePeriods(m, mv, field, where, lbl)
+	}
 	if m.Evidence == "required" && mv.Evidence == "" {
 		key := where + "." + m.Name
 		return 0, &undef{"DAT04", fmt.Sprintf("measure '%s' bắt buộc có minh chứng nhưng %s chưa có evidence", m.Name, key), e.data.pos(mv.Line)}
@@ -552,6 +560,55 @@ func (e *evaluator) measure(m *Measure, s *subject, field string) (float64, *und
 		return 0, &undef{"DAT01", fmt.Sprintf("measure '%s' (%s): %s", m.Name, field, msg), e.data.pos(q.Line)}
 	}
 	return v, nil
+}
+
+// measurePeriods: số của measure nhập tay ghi theo từng kỳ con (periods), gộp theo agg:
+// last = kỳ cuối danh sách, sum = cộng, mean = trung bình, min/max. Kỳ thiếu số của field thì bỏ qua;
+// measure evidence = required thì mọi kỳ được dùng phải có minh chứng.
+func (e *evaluator) measurePeriods(m *Measure, mv *MValue, field, where, lbl string) (float64, *undef) {
+	var use []*PeriodValue
+	for _, pv := range mv.Periods {
+		if (field == "plan" && pv.Plan != nil) || (field != "plan" && pv.Actual != nil) {
+			use = append(use, pv)
+		}
+	}
+	if m.Agg == "last" && len(use) > 1 {
+		use = use[len(use)-1:]
+	}
+	var xs []float64
+	for _, pv := range use {
+		q := pv.Actual
+		if field == "plan" {
+			q = pv.Plan
+		}
+		if m.Evidence == "required" && pv.Evidence == "" {
+			return 0, &undef{"DAT04", fmt.Sprintf("measure '%s' bắt buộc có minh chứng nhưng kỳ %s (%s.%s.periods) chưa có evidence", m.Name, pv.Period, where, m.Name), e.data.pos(pv.Line)}
+		}
+		v, msg := e.pkg.Units.quantity(q.Raw, m.Unit)
+		if msg != "" {
+			return 0, &undef{"DAT01", fmt.Sprintf("measure '%s' kỳ %s (%s): %s", m.Name, pv.Period, field, msg), e.data.pos(q.Line)}
+		}
+		xs = append(xs, v)
+	}
+	if len(xs) == 0 {
+		return 0, &undef{"DAT02", fmt.Sprintf("thiếu số liệu %s của measure '%s' (%s.%s.periods)", lbl, m.Name, where, m.Name), e.data.pos(mv.Line)}
+	}
+	switch m.Agg {
+	case "sum", "mean":
+		t := 0.0
+		for _, x := range xs {
+			t += x
+		}
+		if m.Agg == "mean" {
+			t /= float64(len(xs))
+		}
+		return t, nil
+	case "min":
+		return slices.Min(xs), nil
+	case "max":
+		return slices.Max(xs), nil
+	}
+	return xs[len(xs)-1], nil
 }
 
 func (e *evaluator) kpiValue(k *KPI, s *subject) (float64, *undef) {

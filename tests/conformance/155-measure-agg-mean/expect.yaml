@@ -1,0 +1,6 @@
+desc: 'agg = mean: gộp các kỳ trong periods (kỳ thiếu số thì bỏ qua)'
+diags: []
+data_diags: []
+items:
+  org/p/K:
+    value: 3.3333333333333335

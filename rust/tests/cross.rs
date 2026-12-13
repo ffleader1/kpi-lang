@@ -158,6 +158,21 @@ fn cross_go_rust() {
             json_cases.push(with("score", &files, &["--json", "--data", &data]));
         }
     }
+    // Các ca tuân thủ có số liệu (v3: doc, watch, tham số có/không, agg, proof, terms, threshold…):
+    // so cả ir và score, không chỉ điểm.
+    let mut conf: Vec<String> = std::fs::read_dir(repo_root().join("tests/conformance"))
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .filter(|e| e.path().join("data.yaml").exists())
+        .map(|e| format!("tests/conformance/{}", e.file_name().to_string_lossy()))
+        .collect();
+    conf.sort();
+    for dir in &conf {
+        let files = kpil_files(dir);
+        let data = format!("{}/data.yaml", dir);
+        json_cases.push(with("ir", &files, &["--json"]));
+        json_cases.push(with("score", &files, &["--json", "--data", &data]));
+    }
     // Tham số truyền từ ngoài (ví dụ acme), kể cả ngoài khoảng cho phép.
     let acme = kpil_files("examples/acme");
     let acme_data = ["--data", "examples/acme/data_2026.yaml"];

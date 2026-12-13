@@ -1,0 +1,6 @@
+desc: 'agg = sum: gộp các kỳ trong periods (kỳ thiếu số thì bỏ qua)'
+diags: []
+data_diags: []
+items:
+  org/p/K:
+    value: 10

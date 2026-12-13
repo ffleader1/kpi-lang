@@ -41,6 +41,7 @@ type ParamDecl struct {
 	Default Expr
 	Range   *RangeExpr // có thể nil
 	Title   *StringLit // có thể nil: param x "mô tả" = ...
+	Body    *Block     // có thể nil: param x = 1 { what = "…", basis = […] }
 }
 
 // BlockDecl là mọi khai báo dạng  từ-khóa Tên "Tiêu đề" ... { ... }
@@ -53,9 +54,10 @@ type ParamDecl struct {
 //	template Ten "Tiêu đề" for biểu-thức { ... }
 //	part    Ten "Tiêu đề" biểu-thức-trọng-số { ... }
 //	policy  { ... }
+//	doc     Ten "Tiêu đề" [{ ... }]          (thân tùy chọn)
 type BlockDecl struct {
 	Pos      Pos
-	Kind     Kind // MEASURE, KPI, SCALE, GRADING, ORG, TEMPLATE, PART, POLICY
+	Kind     Kind // MEASURE, KPI, SCALE, GRADING, ORG, TEMPLATE, PART, POLICY, DOC
 	Name     *Ident
 	Title    *StringLit
 	Unit     *UnitExpr // measure

@@ -1,0 +1,8 @@
+desc: Tham số có/không dùng làm điều kiện; việc xong thiếu ngày xong là cảnh báo DAT06
+diags: []
+data_diags:
+- warning DAT06
+items:
+  org/p/K:
+    value: 80
+    score: 0.8

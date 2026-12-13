@@ -84,6 +84,8 @@ func kindOf(v any) string {
 		return "grading"
 	case *Eval:
 		return "org/template"
+	case *Doc:
+		return "doc"
 	}
 	return "khai báo"
 }
@@ -101,6 +103,8 @@ func posOf(v any) syntax.Pos {
 	case *Grading:
 		return x.Pos
 	case *Eval:
+		return x.Pos
+	case *Doc:
 		return x.Pos
 	}
 	return syntax.Pos{}
@@ -235,6 +239,12 @@ func (c *checker) run() {
 			}
 		case syntax.ORG, syntax.TEMPLATE:
 			evals = append(evals, b)
+		case syntax.DOC:
+			dc := &Doc{Name: nameOf(b), Title: title(b.Title), Pos: b.Pos}
+			if c.declare(b.Name, dc, "doc") {
+				pkg.Docs = append(pkg.Docs, dc)
+				c.doc(dc, b)
+			}
 		case syntax.POLICY:
 			if policyDecl != nil {
 				c.err("REF02", b.Pos, "", "chỉ được có một khối policy")
@@ -299,12 +309,12 @@ func nameOf(b *syntax.BlockDecl) string {
 // ───────────────────────── policy ─────────────────────────
 
 var policySev = map[string]bool{"weights_sum_100": true, "require_source": true, "require_frequency": true, "require_target": true,
-	"frequency_consistency": true, "unused": true, "quota": true, "max_kpis_per_part": false, "qualitative_max": false}
+	"frequency_consistency": true, "unused": true, "quota": true, "require_basis": true, "max_kpis_per_part": false, "qualitative_max": false}
 
 func (c *checker) policy(b *syntax.BlockDecl) {
 	p := c.pkg.Policy
 	allowed := []string{"weights_sum_100", "weights_mismatch", "require_source", "require_frequency", "require_target",
-		"frequency_consistency", "unused", "quota", "qualitative_max", "max_kpis_per_part"}
+		"frequency_consistency", "unused", "quota", "require_basis", "qualitative_max", "max_kpis_per_part"}
 	set, rest := c.settings(b.Body, "policy", allowed...)
 	c.noItems(rest, "policy")
 	for _, k := range allowed {
@@ -353,6 +363,105 @@ func (c *checker) policy(b *syntax.BlockDecl) {
 	_ = policySev
 }
 
+// ───────────────────────── văn bản căn cứ & mô tả ─────────────────────────
+
+func (c *checker) doc(dc *Doc, b *syntax.BlockDecl) {
+	subj := "doc " + dc.Name
+	set, rest := c.settings(b.Body, subj, "number", "url", "note")
+	c.noItems(rest, subj)
+	for _, k := range []string{"number", "url", "note"} {
+		s, ok := set[k]
+		if !ok {
+			continue
+		}
+		v, isStr := strLit(s.Value)
+		if !isStr {
+			c.err("TYP01", s.Value.Start(), subj, k+" phải là chuỗi")
+			continue
+		}
+		switch k {
+		case "number":
+			dc.Number = v
+		case "url":
+			dc.URL = v
+		case "note":
+			dc.Note = v
+		}
+	}
+}
+
+// metaKeys: các thuộc tính mô tả dùng chung cho kpi, measure, part, param.
+var metaKeys = []string{"what", "basis", "note"}
+
+// meta đọc what, note, basis từ các thuộc tính đã lấy ra.
+func (c *checker) meta(set map[string]*syntax.Setting, subj string) Meta {
+	var m Meta
+	for _, k := range []string{"what", "note"} {
+		s, ok := set[k]
+		if !ok {
+			continue
+		}
+		v, isStr := strLit(s.Value)
+		if !isStr {
+			c.errh("TYP01", s.Value.Start(), subj, k+" phải là chuỗi", `vd: what = "Tỷ lệ việc xong đúng hạn trong các việc đã đến hạn"`)
+			continue
+		}
+		if k == "what" {
+			m.What = v
+		} else {
+			m.Note = v
+		}
+	}
+	s, ok := set["basis"]
+	if !ok {
+		return m
+	}
+	l, isList := s.Value.(*syntax.ListLit)
+	if !isList {
+		c.errh("TYP01", s.Value.Start(), subj, "basis là danh sách văn bản căn cứ", `vd: basis = [KH2027("PL2 mục XII.15"), CT57]`)
+		return m
+	}
+	for _, e := range l.Elems {
+		var id *syntax.Ident
+		at := ""
+		switch x := e.(type) {
+		case *syntax.Ident:
+			id = x
+		case *syntax.CallExpr:
+			fid, ok1 := x.Fun.(*syntax.Ident)
+			var sl string
+			ok2 := len(x.Args) == 1
+			if ok2 {
+				sl, ok2 = strLit(x.Args[0])
+			}
+			if !ok1 || !ok2 {
+				c.errh("TYP02", e.Start(), subj, "mỗi căn cứ là tên một doc, có thể kèm vị trí trong văn bản", `vd: KH2027("PL2 mục XII.15")`)
+				continue
+			}
+			id, at = fid, sl
+		default:
+			c.errh("TYP01", e.Start(), subj, "mỗi căn cứ là tên một doc, có thể kèm vị trí trong văn bản", `vd: KH2027("PL2 mục XII.15")`)
+			continue
+		}
+		d, isDoc := c.pkg.names[id.Name].(*Doc)
+		if !isDoc {
+			var docs []string
+			for _, x := range c.pkg.Docs {
+				docs = append(docs, x.Name)
+			}
+			msg := fmt.Sprintf("'%s' không phải một doc đã khai báo%s", id.Name, suggest(id.Name, docs))
+			if _, other := c.pkg.names[id.Name]; other {
+				msg = fmt.Sprintf("'%s' là %s, không phải doc", id.Name, kindOf(c.pkg.names[id.Name]))
+			}
+			c.errh("REF01", id.Pos, subj, msg, `Khai báo văn bản: doc KH2027 "Kế hoạch nhiệm vụ năm 2027 của Bộ" { number = "…" }`)
+			continue
+		}
+		d.used = true
+		m.Basis = append(m.Basis, BasisRef{Doc: d.Name, At: at})
+	}
+	return m
+}
+
 // ───────────────────────── tham số ─────────────────────────
 
 func (c *checker) params() {
@@ -374,6 +483,15 @@ func (c *checker) params() {
 	}
 	for _, p := range c.pkg.Params {
 		pd := byName[p.Name]
+		if pd.Body != nil {
+			set, rest := c.settings(pd.Body, "param "+p.Name, metaKeys...)
+			c.noItems(rest, "param "+p.Name)
+			p.Meta = c.meta(set, "param "+p.Name)
+		}
+		if bl, isBool := pd.Default.(*syntax.BoolLit); isBool {
+			c.boolParam(p, pd, bl)
+			continue
+		}
 		v, dim, ok := c.constEval(pd.Default, nil)
 		if !ok {
 			continue
@@ -419,6 +537,31 @@ func (c *checker) params() {
 	}
 }
 
+// boolParam: tham số có/không, vd param canNgayXong "…" = false. Truyền từ ngoài: "true" | "false".
+func (c *checker) boolParam(p *Param, pd *syntax.ParamDecl, bl *syntax.BoolLit) {
+	p.Bool, p.BoolValue, p.Raw = true, bl.Value, syntax.ExprString(bl)
+	if pd.Range != nil {
+		c.err("PAR02", pd.Range.Lo.Start(), "param "+p.Name, "tham số có/không (true | false) không có khoảng hợp lệ")
+	}
+	if raw, ok := c.opt.Params[p.Name]; ok {
+		if v, good := parseBoolParam(raw); good {
+			p.BoolValue, p.Overridden, p.Raw = v, true, raw
+		} else {
+			c.err("PAR02", syntax.Pos{File: "(tham số)"}, "param "+p.Name, fmt.Sprintf("giá trị %q không hợp lệ: tham số có/không chỉ nhận true hoặc false", raw))
+		}
+	}
+}
+
+func parseBoolParam(raw string) (bool, bool) {
+	switch strings.TrimSpace(raw) {
+	case "true":
+		return true, true
+	case "false":
+		return false, true
+	}
+	return false, false
+}
+
 // overrideStd: tham số của gói chuẩn truyền từ ngoài, vd nd335.mucTruMoiLoi=20%.
 func (c *checker) overrideStd(alias, name, raw string) {
 	pos := syntax.Pos{File: "(tham số)"}
@@ -435,6 +578,14 @@ func (c *checker) overrideStd(alias, name, raw string) {
 	}
 	if p == nil {
 		c.errh("PAR01", pos, "", fmt.Sprintf("gói '%s' không có tham số '%s'", alias, name), "Các tham số có: "+strings.Join(paramNames(ip), ", "))
+		return
+	}
+	if p.Bool {
+		if v, good := parseBoolParam(raw); good {
+			p.BoolValue, p.Overridden, p.Raw = v, true, raw
+		} else {
+			c.err("PAR02", pos, "param "+alias+"."+name, fmt.Sprintf("giá trị %q không hợp lệ: tham số có/không chỉ nhận true hoặc false", raw))
+		}
 		return
 	}
 	x, errs := syntax.ParseExpr("(tham số "+alias+"."+name+")", raw)
@@ -675,8 +826,9 @@ var freqRank = map[string]int{"day": 1, "week": 2, "month": 3, "quarter": 4, "ye
 func (c *checker) measureHeader(m *Measure) {
 	b := m.decl
 	subj := "measure " + m.Name
-	set, rest := c.settings(b.Body, subj, "from", "every", "source", "evidence", "scope")
+	set, rest := c.settings(b.Body, subj, "from", "every", "source", "evidence", "scope", "agg", "what", "basis", "note")
 	c.noItems(rest, subj)
+	m.Meta = c.meta(set, subj)
 	m.at = map[string]syntax.Pos{}
 	for k, s := range set {
 		m.at[k] = s.Name.Pos
@@ -731,6 +883,18 @@ func (c *checker) measureHeader(m *Measure) {
 		}
 	}
 	m.PersonOnly = m.Scope == "person"
+	m.Agg = "last"
+	if s, ok := set["agg"]; ok {
+		v, _ := ident(s.Value)
+		switch {
+		case v != "last" && v != "sum" && v != "mean" && v != "min" && v != "max":
+			c.err("SYN04", s.Value.Start(), subj, "agg chỉ nhận: last (kỳ mới nhất) | sum (cộng các kỳ) | mean | min | max")
+		case !m.Input:
+			c.err("SYN04", s.Value.Start(), subj, "agg chỉ dùng cho measure nhập tay (from = input)")
+		default:
+			m.Agg = v
+		}
+	}
 	if m.Input {
 		if m.Source == "" {
 			c.errh("REQ01", m.Pos, subj, "measure nhập tay phải có source (ai đo, lấy từ đâu)", `vd: source = "Báo cáo của Sở GD&ĐT"`)
@@ -771,7 +935,7 @@ func (c *checker) measureFrom(m *Measure, visiting map[string]bool) {
 
 // ───────────────────────── KPI ─────────────────────────
 
-var kpiSettings = []string{"formula", "unit", "direction", "levels", "scale", "score", "target", "review", "descriptions", "every", "evidence", "note", "source"}
+var kpiSettings = []string{"formula", "unit", "direction", "levels", "scale", "score", "target", "review", "descriptions", "every", "evidence", "note", "source", "what", "basis"}
 
 func (c *checker) kpiHeader(k *KPI) {
 	b := k.decl
@@ -810,8 +974,14 @@ func (c *checker) kpiHeader(k *KPI) {
 			k.Evidence = v
 		}
 	}
-	if s, ok := set["note"]; ok {
-		k.Note, _ = strLit(s.Value)
+	k.Meta = c.meta(set, subj)
+	k.Note = k.Meta.Note
+	if s, ok := set["source"]; ok {
+		if v, isStr := strLit(s.Value); isStr {
+			k.Source = v
+		} else {
+			c.err("TYP01", s.Value.Start(), subj, "source phải là chuỗi mô tả nguồn số liệu")
+		}
 	}
 	if s, ok := set["descriptions"]; ok {
 		l, isList := s.Value.(*syntax.ListLit)
@@ -1150,7 +1320,7 @@ func (c *checker) eval(b *syntax.BlockDecl) {
 		}
 		c.pkg.Templates = append(c.pkg.Templates, ev)
 	}
-	allowed := []string{"grading"}
+	allowed := []string{"grading", "watch"}
 	if kind == "template" {
 		allowed = append(allowed, "capped_by")
 	}
@@ -1172,6 +1342,9 @@ func (c *checker) eval(b *syntax.BlockDecl) {
 			ev.CappedBy = "org"
 		}
 	}
+	if s, ok := set["watch"]; ok {
+		c.watch(ev, s.Value, subj)
+	}
 	if kind == "template" && b.Selector != nil {
 		en := &env{c: c, kind: eSelector, subj: subj, pkg: c.pkg}
 		t := c.typeOf(b.Selector, en)
@@ -1183,7 +1356,7 @@ func (c *checker) eval(b *syntax.BlockDecl) {
 	for _, it := range rest {
 		pd, ok := it.(*syntax.BlockDecl)
 		if !ok || pd.Kind != syntax.PART {
-			c.errh("SYN04", it.Start(), subj, fmt.Sprintf("trong %s chỉ có grading%s và các part", kind, map[bool]string{true: ", capped_by", false: ""}[kind == "template"]),
+			c.errh("SYN04", it.Start(), subj, fmt.Sprintf("trong %s chỉ có grading%s, watch và các part", kind, map[bool]string{true: ", capped_by", false: ""}[kind == "template"]),
 				"KPI đặt trong part: part ten \"Tiêu đề\" 70% { kpi … }")
 			continue
 		}
@@ -1232,6 +1405,40 @@ func (c *checker) eval(b *syntax.BlockDecl) {
 	}
 }
 
+// watch: chỉ báo theo dõi của org/template — tính và hiện giá trị, không vào điểm.
+func (c *checker) watch(ev *Eval, e syntax.Expr, subj string) {
+	l, isList := e.(*syntax.ListLit)
+	if !isList {
+		c.errh("TYP01", e.Start(), subj, "watch là danh sách KPI", "vd: watch = [ViecQuaHan, ViecSapDenHan]")
+		return
+	}
+	for _, x := range l.Elems {
+		k, ok := c.resolve(x).(*KPI)
+		if !ok {
+			c.err("REF01", x.Start(), subj, fmt.Sprintf("'%s' không phải một kpi đã khai báo", syntax.ExprString(x)))
+			continue
+		}
+		k.used = true
+		if k.Formula == nil {
+			c.err("TYP01", x.Start(), subj, fmt.Sprintf("kpi '%s' không có formula nên không theo dõi được", k.Name))
+			continue
+		}
+		if ev.Kind == "org" && k.PersonOnly {
+			c.errh("CTX01", x.Start(), subj, fmt.Sprintf("kpi '%s' dùng dữ liệu của từng người, không dùng được trong org", k.Name), "Đặt chỉ báo này trong watch của template.")
+			continue
+		}
+		dup := false
+		for _, o := range ev.Watch {
+			dup = dup || o == k
+		}
+		if dup {
+			c.err("REF02", x.Start(), subj, fmt.Sprintf("kpi '%s' ghi hai lần trong watch", k.Name))
+			continue
+		}
+		ev.Watch = append(ev.Watch, k)
+	}
+}
+
 func (c *checker) part(ev *Eval, b *syntax.BlockDecl) *Part {
 	p := &Part{Name: nameOf(b), Title: title(b.Title), Pos: b.Pos}
 	subj := fmt.Sprintf("%s %s › part %s", ev.Kind, ev.Name, p.Name)
@@ -1245,7 +1452,8 @@ func (c *checker) part(ev *Eval, b *syntax.BlockDecl) *Part {
 			}
 		}
 	}
-	set, rest := c.settings(b.Body, subj, "score", "review")
+	set, rest := c.settings(b.Body, subj, "score", "review", "what", "basis", "note")
+	p.Meta = c.meta(set, subj)
 	for _, it := range rest {
 		switch x := it.(type) {
 		case *syntax.BlockDecl:
@@ -1498,6 +1706,22 @@ func (c *checker) unused() {
 			c.err("USE01", k.Pos, "kpi "+k.Name, "khai báo nhưng không được dùng trong org/template nào (dùng: use "+k.Name+")")
 		}
 	}
+	for _, d := range c.pkg.Docs {
+		if !d.used {
+			c.err("USE01", d.Pos, "doc "+d.Name, "khai báo nhưng không nơi nào lấy làm căn cứ (basis)")
+		}
+	}
+	// thiếu mô tả / căn cứ (policy require_basis)
+	for _, k := range c.allKPIs() {
+		if (k.used || k.Local) && (k.What == "" || len(k.Basis) == 0) {
+			c.errh("DOC01", k.Pos, "kpi "+k.Name, missingMeta(k.Meta), `Thêm what = "…" (đo gì, viết cho người đọc) và basis = [Doc("vị trí")] (theo văn bản nào).`)
+		}
+	}
+	for _, m := range c.pkg.Measures {
+		if m.used && (m.What == "" || len(m.Basis) == 0) {
+			c.errh("DOC01", m.Pos, "measure "+m.Name, missingMeta(m.Meta), `Thêm what = "…" và basis = [Doc("vị trí")].`)
+		}
+	}
 	// tần suất
 	for _, k := range c.allKPIs() {
 		if k.Formula == nil || k.Every == "" {
@@ -1517,6 +1741,16 @@ func (c *checker) unused() {
 		}
 		walk(k.Formula)
 	}
+}
+
+func missingMeta(m Meta) string {
+	switch {
+	case m.What == "" && len(m.Basis) == 0:
+		return "chưa ghi đo gì (what) và theo văn bản nào (basis)"
+	case m.What == "":
+		return "chưa ghi đo gì (what)"
+	}
+	return "chưa ghi theo văn bản nào (basis)"
 }
 
 func (c *checker) allKPIs() []*KPI {

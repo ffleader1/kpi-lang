@@ -19,7 +19,31 @@ type IR struct {
 	Gradings  []IRGrading    `yaml:"gradings,omitempty" json:"gradings,omitempty"`
 	Org       *IREval        `yaml:"org,omitempty" json:"org,omitempty"`
 	Templates []IREval       `yaml:"templates,omitempty" json:"templates,omitempty"`
+	Docs      []IRDoc        `yaml:"docs,omitempty" json:"docs,omitempty"`
 	Std       map[string]*IR `yaml:"std,omitempty" json:"std,omitempty"`
+}
+
+// IRDoc: một văn bản căn cứ.
+type IRDoc struct {
+	Name   string `yaml:"name" json:"name"`
+	Title  string `yaml:"title,omitempty" json:"title,omitempty"`
+	Number string `yaml:"number,omitempty" json:"number,omitempty"`
+	URL    string `yaml:"url,omitempty" json:"url,omitempty"`
+	Note   string `yaml:"note,omitempty" json:"note,omitempty"`
+}
+
+// IRBasis: một căn cứ: tên doc và vị trí trong văn bản.
+type IRBasis struct {
+	Doc string `yaml:"doc" json:"doc"`
+	At  string `yaml:"at,omitempty" json:"at,omitempty"`
+}
+
+func basisIR(m Meta) []IRBasis {
+	var out []IRBasis
+	for _, b := range m.Basis {
+		out = append(out, IRBasis{b.Doc, b.At})
+	}
+	return out
 }
 
 type IRUnit struct {
@@ -29,24 +53,32 @@ type IRUnit struct {
 }
 
 type IRParam struct {
-	Name  string   `yaml:"name" json:"name"`
-	Title string   `yaml:"title,omitempty" json:"title,omitempty"`
-	Value float64  `yaml:"value" json:"value"`
-	Unit  IRUnit   `yaml:"unit" json:"unit"`
-	Min   *float64 `yaml:"min,omitempty" json:"min,omitempty"`
-	Max   *float64 `yaml:"max,omitempty" json:"max,omitempty"`
+	Name  string    `yaml:"name" json:"name"`
+	Title string    `yaml:"title,omitempty" json:"title,omitempty"`
+	Type  string    `yaml:"type,omitempty" json:"type,omitempty"` // "bool" cho tham số có/không; trống = số
+	Value any       `yaml:"value" json:"value"`                   // số (đơn vị gốc) hoặc true/false
+	Unit  *IRUnit   `yaml:"unit,omitempty" json:"unit,omitempty"`
+	Min   *float64  `yaml:"min,omitempty" json:"min,omitempty"`
+	Max   *float64  `yaml:"max,omitempty" json:"max,omitempty"`
+	What  string    `yaml:"what,omitempty" json:"what,omitempty"`
+	Note  string    `yaml:"note,omitempty" json:"note,omitempty"`
+	Basis []IRBasis `yaml:"basis,omitempty" json:"basis,omitempty"`
 }
 
 type IRMeasure struct {
-	Name     string `yaml:"name" json:"name"`
-	Title    string `yaml:"title,omitempty" json:"title,omitempty"`
-	Unit     IRUnit `yaml:"unit" json:"unit"`
-	Input    bool   `yaml:"input" json:"input"`
-	From     any    `yaml:"from,omitempty" json:"from,omitempty"`
-	Every    string `yaml:"every,omitempty" json:"every,omitempty"`
-	Source   string `yaml:"source,omitempty" json:"source,omitempty"`
-	Evidence string `yaml:"evidence" json:"evidence"`
-	Scope    string `yaml:"scope" json:"scope"`
+	Name     string    `yaml:"name" json:"name"`
+	Title    string    `yaml:"title,omitempty" json:"title,omitempty"`
+	Unit     IRUnit    `yaml:"unit" json:"unit"`
+	Input    bool      `yaml:"input" json:"input"`
+	From     any       `yaml:"from,omitempty" json:"from,omitempty"`
+	Every    string    `yaml:"every,omitempty" json:"every,omitempty"`
+	Source   string    `yaml:"source,omitempty" json:"source,omitempty"`
+	Evidence string    `yaml:"evidence" json:"evidence"`
+	Scope    string    `yaml:"scope" json:"scope"`
+	Agg      string    `yaml:"agg,omitempty" json:"agg,omitempty"`
+	What     string    `yaml:"what,omitempty" json:"what,omitempty"`
+	Note     string    `yaml:"note,omitempty" json:"note,omitempty"`
+	Basis    []IRBasis `yaml:"basis,omitempty" json:"basis,omitempty"`
 }
 
 type IRKPI struct {
@@ -65,6 +97,11 @@ type IRKPI struct {
 	Review       map[string]float64 `yaml:"review,omitempty" json:"review,omitempty"`
 	Descriptions []string           `yaml:"descriptions,omitempty" json:"descriptions,omitempty"`
 	PersonOnly   bool               `yaml:"person_only,omitempty" json:"person_only,omitempty"`
+	FormulaWords string             `yaml:"formula_words,omitempty" json:"formula_words,omitempty"`
+	What         string             `yaml:"what,omitempty" json:"what,omitempty"`
+	Note         string             `yaml:"note,omitempty" json:"note,omitempty"`
+	Source       string             `yaml:"source,omitempty" json:"source,omitempty"`
+	Basis        []IRBasis          `yaml:"basis,omitempty" json:"basis,omitempty"`
 }
 
 type IRScale struct {
@@ -104,6 +141,7 @@ type IREval struct {
 	Grading  string   `yaml:"grading" json:"grading"`
 	CappedBy string   `yaml:"capped_by,omitempty" json:"capped_by,omitempty"`
 	Parts    []IRPart `yaml:"parts" json:"parts"`
+	Watch    []string `yaml:"watch,omitempty" json:"watch,omitempty"`
 }
 
 type IRPart struct {
@@ -114,6 +152,9 @@ type IRPart struct {
 	Review map[string]float64 `yaml:"review,omitempty" json:"review,omitempty"`
 	KPIs   []IRPartKPI        `yaml:"kpis,omitempty" json:"kpis,omitempty"`
 	Local  []IRKPI            `yaml:"local_kpis,omitempty" json:"local_kpis,omitempty"`
+	What   string             `yaml:"what,omitempty" json:"what,omitempty"`
+	Note   string             `yaml:"note,omitempty" json:"note,omitempty"`
+	Basis  []IRBasis          `yaml:"basis,omitempty" json:"basis,omitempty"`
 }
 
 type IRPartKPI struct {
@@ -178,7 +219,9 @@ func kpiIR(k *KPI) IRKPI {
 		Thresholds: k.Thresholds, Score: exprIR(k.ScoreExpr, u), Target: k.Target, TargetInput: k.TargetInput, Descriptions: k.Descr, PersonOnly: k.PersonOnly}
 	if k.Formula != nil {
 		x.FormulaText = syntax.ExprString(k.Formula)
+		x.FormulaWords = Words(k.owner, k.Formula)
 	}
+	x.What, x.Note, x.Source, x.Basis = k.What, k.Note, k.Source, basisIR(k.Meta)
 	if k.Scale != nil {
 		x.Scale = k.Scale.Name
 	}
@@ -197,7 +240,7 @@ func evalIR(ev *Eval, pkg *Package) IREval {
 		}
 	}
 	for _, p := range ev.Parts {
-		ip := IRPart{Name: p.Name, Title: p.Title, Weight: p.Weight, Score: exprIR(p.Score, pkg.Units)}
+		ip := IRPart{Name: p.Name, Title: p.Title, Weight: p.Weight, Score: exprIR(p.Score, pkg.Units), What: p.What, Note: p.Note, Basis: basisIR(p.Meta)}
 		if p.Review != nil {
 			ip.Review = p.Review.Weights
 		}
@@ -213,20 +256,38 @@ func evalIR(ev *Eval, pkg *Package) IREval {
 		}
 		x.Parts = append(x.Parts, ip)
 	}
+	for _, k := range ev.Watch {
+		ref := k.Name
+		if k.owner != pkg {
+			ref = k.Pkg + "." + k.Name
+		}
+		x.Watch = append(x.Watch, ref)
+	}
 	return x
 }
 
 // BuildIR dựng IR của một gói đã kiểm tra (gồm cả các gói chuẩn được import).
 func BuildIR(pkg *Package) *IR {
-	ir := &IR{Version: "2", Package: pkg.Name}
+	ir := &IR{Version: "3", Package: pkg.Name}
 	for _, name := range sortedKeys(pkg.Units.Custom()) {
 		ir.Units = append(ir.Units, irUnit(Unit{pkg.Units.Custom()[name].Dim, pkg.Units.Custom()[name].Scale, name}))
 	}
 	for _, p := range pkg.Params {
-		ir.Params = append(ir.Params, IRParam{p.Name, p.Title, p.Value, irUnit(p.Unit), p.Lo, p.Hi})
+		x := IRParam{Name: p.Name, Title: p.Title, Min: p.Lo, Max: p.Hi, What: p.What, Note: p.Note, Basis: basisIR(p.Meta)}
+		if p.Bool {
+			x.Type, x.Value = "bool", p.BoolValue
+		} else {
+			u := irUnit(p.Unit)
+			x.Value, x.Unit = p.Value, &u
+		}
+		ir.Params = append(ir.Params, x)
 	}
 	for _, m := range pkg.Measures {
-		ir.Measures = append(ir.Measures, IRMeasure{m.Name, m.Title, irUnit(m.Unit), m.Input, exprIR(m.From, pkg.Units), m.Every, m.Source, m.Evidence, m.Scope})
+		x := IRMeasure{m.Name, m.Title, irUnit(m.Unit), m.Input, exprIR(m.From, pkg.Units), m.Every, m.Source, m.Evidence, m.Scope, "", m.What, m.Note, basisIR(m.Meta)}
+		if m.Input {
+			x.Agg = m.Agg
+		}
+		ir.Measures = append(ir.Measures, x)
 	}
 	for _, k := range pkg.KPIs {
 		ir.KPIs = append(ir.KPIs, kpiIR(k))
@@ -259,6 +320,9 @@ func BuildIR(pkg *Package) *IR {
 	}
 	for _, t := range pkg.Templates {
 		ir.Templates = append(ir.Templates, evalIR(t, pkg))
+	}
+	for _, d := range pkg.Docs {
+		ir.Docs = append(ir.Docs, IRDoc{d.Name, d.Title, d.Number, d.URL, d.Note})
 	}
 	for _, alias := range sortedKeys(pkg.Imports) {
 		ir.Imports = append(ir.Imports, alias)

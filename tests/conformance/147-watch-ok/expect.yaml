@@ -1,0 +1,5 @@
+desc: 'watch: chỉ báo theo dõi, được tính và hiện nhưng không vào điểm; KPI chỉ nằm trong watch vẫn là đã dùng'
+diags: []
+data_diags: []
+scores:
+  org: 0.75
