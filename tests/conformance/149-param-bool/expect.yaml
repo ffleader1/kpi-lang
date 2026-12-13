@@ -2,6 +2,8 @@ desc: Tham số có/không dùng làm điều kiện; việc xong thiếu ngày 
 diags: []
 data_diags:
 - warning DAT06
+data_refs:
+- DAT06 task:T5:done
 items:
   org/p/K:
     value: 80

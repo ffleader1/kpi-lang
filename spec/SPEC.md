@@ -6,7 +6,7 @@
 > nhiều kỳ `agg` + `periods` (§6.5, §11); IR v3 có `docs`, `formula_words`, `what`, `basis`, `watch`
 > (§12); báo cáo có `terms`, `threshold`, `watch` (§12.1); việc xong thiếu ngày xong là cảnh báo
 > `DAT06` (trước là `DAT01`); chẩn đoán số liệu và ghi chú khi chấm có `ref` chỉ ra thiếu cái gì,
-> kèm tiêu đề (§13.1). Bộ KPI và số liệu viết cho phiên bản 2 vẫn đọc và chấm như cũ.
+> kèm tiêu đề, kể cả lỗi trong việc và người của tệp số liệu (§13.1). Bộ KPI và số liệu viết cho phiên bản 2 vẫn đọc và chấm như cũ.
 
 KPIL (*KPI Language*) là ngôn ngữ để **viết ra** một bộ chỉ tiêu (KPI) cùng **cách tính điểm**, rồi
 cho máy **kiểm chứng** bộ chỉ tiêu ấy có nhất quán không, giống tinh thần Lean: viết đặc tả trước,
@@ -1010,15 +1010,15 @@ khi chấm điểm (`kpil score`).
 
 `message` viết cho người lập bộ KPI (có tên kỹ thuật, đường dẫn trong tệp số liệu). Chương trình
 nhúng (dashboard) cần biết **thiếu cái gì** để tự viết lại bằng lời của mình và chỉ chỗ sửa, nên
-chẩn đoán `DAT01`–`DAT04` lúc chấm có thêm `ref` (JSON/YAML), **không** phải tách chữ trong
+chẩn đoán `DAT01`–`DAT06` lúc chấm có thêm `ref` (JSON/YAML), **không** phải tách chữ trong
 `message`. Ghi chú của KPI, part, chỉ báo theo dõi không tính được có cùng nội dung ở `note_ref`.
 
 | Khóa | Ý nghĩa |
 |---|---|
-| `kind` | `measure` · `review` · `target` · `tasks` · `expr` |
-| `name` | `measure`: tên measure (như trong `measures:` của số liệu); `review`: tên part hoặc KPI chấm tay; `target`: tên KPI; `expr`: biểu thức (như trong `message`) |
-| `title` | tiêu đề của measure / part / KPI đó (tiếng Việt, như trong mã KPIL); trống nếu không khai báo tiêu đề |
-| `field` | `measure`: `actual` · `plan` · `prev` (số nào thiếu / sai); `review`: các vai trò thiếu hoặc sai, cách nhau `, ` (vd `self, superior`) |
+| `kind` | `measure` · `review` · `target` · `tasks` · `expr` · `task` · `person` |
+| `name` | `measure`: tên measure (như trong `measures:` của số liệu); `review`: tên part hoặc KPI chấm tay; `target`: tên KPI; `expr`: biểu thức (như trong `message`); `task`: mã việc; `person`: id người |
+| `title` | tiêu đề của measure / part / KPI đó (tiếng Việt, như trong mã KPIL); `task`: tên việc; `person`: tên người; trống nếu không có |
+| `field` | `measure`: `actual` · `plan` · `prev` (số nào thiếu / sai); `review`: các vai trò thiếu hoặc sai, cách nhau `, ` (vd `self, superior`); `task`: `code` (trùng mã) · `status` (sai) · `done` (thiếu ngày xong) · `due` (thiếu hạn); `person`: `id` (trùng) · `scope` (sai) · `person_measures` / `reviews` (id ghi ở đó không có trong `people`); `measure` với `DAT05`: `unknown` (không có trong bộ KPI) · `computed` (tính từ việc, không nhập tay) · `person` (số từng người, phải ghi ở `person_measures`) |
 | `period` | `measure` ghi theo kỳ (`periods`): kỳ thiếu minh chứng hoặc có số sai |
 | `kpi`, `kpi_title` | KPI đang chấm khi gặp chẩn đoán (KPI đầu tiên nếu nhiều KPI cùng gặp, vì mỗi chẩn đoán chỉ báo một lần mỗi chủ thể); KPI gói chuẩn ghi `bídanh.Tên` |
 
@@ -1036,8 +1036,14 @@ Khóa trống thì không ghi. Khi nào có `ref`:
 | `DAT03` | chia cho 0 mà mẫu số là measure `m` hoặc `plan(m)` / `prev(m)` | `{kind: measure, name, title, field}` |
 | `DAT03` | chia cho 0, mẫu số là biểu thức khác | `{kind: expr, name: biểu thức}` |
 | `DAT03` | `mean/min/max` trên tập việc rỗng | `{kind: tasks}` |
+| `DAT01` | việc trùng mã / `status` sai / thiếu `due` | `{kind: task, name: mã, title: tên việc, field: code \| status \| due}` |
+| `DAT06` | việc `done` thiếu ngày xong | `{kind: task, name: mã, title: tên việc, field: done}` |
+| `DAT01` | người trùng `id` / `scope` sai | `{kind: person, name: id, title: tên, field: id \| scope}` |
+| `DAT05` | `person_measures` / `reviews` ghi người không có trong `people` | `{kind: person, name: id, field: person_measures \| reviews}` |
+| `DAT05` | số trong `measures:` không dùng được | `{kind: measure, name, title, field: unknown \| computed \| person}` |
 
-Các chẩn đoán khác không có `ref`. Kèm mọi `ref` lúc chấm một KPI là `kpi`, `kpi_title` của KPI đó.
+Các chẩn đoán khác không có `ref`. Kèm mọi `ref` lúc chấm một KPI là `kpi`, `kpi_title` của KPI đó
+(`task`, `person`, `DAT05` được kiểm tra trước khi chấm nên không có).
 
 ---
 

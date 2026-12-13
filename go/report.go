@@ -172,54 +172,61 @@ func Score(pkg *Package, data *Data) (*Report, *Diags) {
 }
 
 func (e *evaluator) checkData() {
-	for name := range e.data.Measures {
+	pos := syntax.Pos{File: e.data.File}
+	// ref (§13.1): việc / người / measure mà chẩn đoán nói tới.
+	task := func(t *Task, field string) *Ref { return &Ref{Kind: "task", Name: t.Code, Title: t.Name, Field: field} }
+	person := func(id, name, field string) *Ref { return &Ref{Kind: "person", Name: id, Title: name, Field: field} }
+	for _, name := range sortedKeys(e.data.Measures) {
 		m, ok := e.pkg.names[name].(*Measure)
 		if !ok {
-			e.d.add("DAT05", syntax.Pos{File: e.data.File}, "measures", fmt.Sprintf("'%s' không phải measure nào trong bộ KPI", name), "")
+			e.d.addRef("DAT05", pos, "measures", fmt.Sprintf("'%s' không phải measure nào trong bộ KPI", name), "",
+				&Ref{Kind: "measure", Name: name, Field: "unknown"})
 		} else if !m.Input {
-			e.d.add("DAT05", syntax.Pos{File: e.data.File}, "measures", fmt.Sprintf("measure '%s' được tính tự động từ việc, số nhập tay bị bỏ qua", name), "")
+			e.d.addRef("DAT05", pos, "measures", fmt.Sprintf("measure '%s' được tính tự động từ việc, số nhập tay bị bỏ qua", name), "",
+				&Ref{Kind: "measure", Name: name, Title: m.Title, Field: "computed"})
 		} else if m.Scope == "person" {
-			e.d.add("DAT05", syntax.Pos{File: e.data.File}, "measures", fmt.Sprintf("measure '%s' là số của từng người, phải ghi trong person_measures", name), "")
+			e.d.addRef("DAT05", pos, "measures", fmt.Sprintf("measure '%s' là số của từng người, phải ghi trong person_measures", name), "",
+				&Ref{Kind: "measure", Name: name, Title: m.Title, Field: "person"})
 		}
 	}
-	for pid := range e.data.PersonMeasures {
+	for _, pid := range sortedKeys(e.data.PersonMeasures) {
 		if e.people[pid] == nil {
-			e.d.add("DAT05", syntax.Pos{File: e.data.File}, "person_measures", fmt.Sprintf("không có người '%s' trong people", pid), "")
+			e.d.addRef("DAT05", pos, "person_measures", fmt.Sprintf("không có người '%s' trong people", pid), "", person(pid, "", "person_measures"))
 		}
 	}
-	for sid := range e.data.Reviews {
+	for _, sid := range sortedKeys(e.data.Reviews) {
 		if sid != "org" && e.people[sid] == nil {
-			e.d.add("DAT05", syntax.Pos{File: e.data.File}, "reviews", fmt.Sprintf("không có người '%s' trong people", sid), "")
+			e.d.addRef("DAT05", pos, "reviews", fmt.Sprintf("không có người '%s' trong people", sid), "", person(sid, "", "reviews"))
 		}
 	}
 	seen := map[string]bool{}
 	for _, p := range e.data.People {
 		if seen[p.ID] {
-			e.d.add("DAT01", syntax.Pos{File: e.data.File}, "people", fmt.Sprintf("id '%s' xuất hiện hai lần", p.ID), "")
+			e.d.addRef("DAT01", pos, "people", fmt.Sprintf("id '%s' xuất hiện hai lần", p.ID), "", person(p.ID, p.Name, "id"))
 		}
 		seen[p.ID] = true
 		switch p.Scope {
 		case "", "none", "unit", "pct", "all":
 		default:
-			e.d.add("DAT01", syntax.Pos{File: e.data.File}, "people", fmt.Sprintf("%s: scope '%s' không hợp lệ (none | unit | pct | all)", p.ID, p.Scope), "")
+			e.d.addRef("DAT01", pos, "people", fmt.Sprintf("%s: scope '%s' không hợp lệ (none | unit | pct | all)", p.ID, p.Scope), "", person(p.ID, p.Name, "scope"))
 		}
 	}
 	codes := map[string]bool{}
 	for _, t := range e.data.Tasks {
 		if codes[t.Code] {
-			e.d.add("DAT01", syntax.Pos{File: e.data.File}, "tasks", fmt.Sprintf("mã việc '%s' xuất hiện hai lần", t.Code), "")
+			e.d.addRef("DAT01", pos, "tasks", fmt.Sprintf("mã việc '%s' xuất hiện hai lần", t.Code), "", task(t, "code"))
 		}
 		codes[t.Code] = true
 		switch t.Status {
 		case "new", "doing", "done", "paused", "cancelled":
 		default:
-			e.d.add("DAT01", syntax.Pos{File: e.data.File}, "tasks", fmt.Sprintf("%s: status '%s' không hợp lệ (new | doing | done | paused | cancelled)", t.Code, t.Status), "")
+			e.d.addRef("DAT01", pos, "tasks", fmt.Sprintf("%s: status '%s' không hợp lệ (new | doing | done | paused | cancelled)", t.Code, t.Status), "", task(t, "status"))
 		}
 		if t.Status == "done" && t.Done == nil {
-			e.d.add("DAT06", syntax.Pos{File: e.data.File}, "tasks", fmt.Sprintf("%s: đã xong nhưng thiếu ngày done (không tính là đúng hạn hay trễ hạn)", t.Code), "")
+			e.d.addRef("DAT06", pos, "tasks", fmt.Sprintf("%s: đã xong nhưng thiếu ngày done (không tính là đúng hạn hay trễ hạn)", t.Code), "", task(t, "done"))
 		}
 		if t.Due == nil {
-			e.d.add("DAT01", syntax.Pos{File: e.data.File}, "tasks", fmt.Sprintf("%s: thiếu hạn (due)", t.Code), "")
+			e.d.addRef("DAT01", pos, "tasks", fmt.Sprintf("%s: thiếu hạn (due)", t.Code), "", task(t, "due"))
 		}
 	}
 }

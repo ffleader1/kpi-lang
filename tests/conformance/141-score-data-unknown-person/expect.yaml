@@ -1,5 +1,7 @@
 diags: []
 data_diags:
 - warning DAT05
+data_refs:
+- DAT05 person:khongCo:reviews
 scores:
   org: 0.75

@@ -1,0 +1,18 @@
+desc: Lỗi trong việc và người của tệp số liệu có ref kind = task / person (§13.1); việc có status sai không được tính (5/7)
+diags: []
+data_diags:
+- error DAT01
+- error DAT01
+- error DAT01
+- error DAT01
+- error DAT01
+- warning DAT06
+data_refs:
+- DAT01 task:T1:code
+- DAT01 task:T5:status
+- DAT01 task:T6:due
+- DAT06 task:T7:done
+- DAT01 person:cv1:id
+- DAT01 person:cv3:scope
+scores:
+  org: 0.7142857142857143

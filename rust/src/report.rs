@@ -257,65 +257,82 @@ impl<'a> Evaluator<'a> {
     pub(crate) fn check_data(&mut self) {
         let fp = Pos::file_only(&self.data.file);
         let data = self.data;
+        // ref (§13.1): việc / người / measure mà chẩn đoán nói tới.
+        let task = |t: &crate::data::Task, field: &str| Some(Ref { kind: "task".into(), name: t.code.clone(), title: t.name.clone(), field: field.into(), ..Default::default() });
+        let person = |id: &str, name: &str, field: &str| Some(Ref { kind: "person".into(), name: id.into(), title: name.into(), field: field.into(), ..Default::default() });
+        let measure = |name: &str, title: &str, field: &str| Some(Ref { kind: "measure".into(), name: name.into(), title: title.into(), field: field.into(), ..Default::default() });
         for name in data.measures.keys() {
             let m = match self.pkg.names.get(name).map(|n| n.decl) {
                 Some(crate::program::DeclRef::Measure(i)) => Some(&self.pkg.measures[i]),
                 _ => None,
             };
             match m {
-                None => self.d.add("DAT05", fp.clone(), "measures", &format!("'{}' không phải measure nào trong bộ KPI", name), ""),
-                Some(m) if !m.input => self.d.add(
+                None => self.d.add_ref(
+                    "DAT05",
+                    fp.clone(),
+                    "measures",
+                    &format!("'{}' không phải measure nào trong bộ KPI", name),
+                    "",
+                    measure(name, "", "unknown"),
+                ),
+                Some(m) if !m.input => self.d.add_ref(
                     "DAT05",
                     fp.clone(),
                     "measures",
                     &format!("measure '{}' được tính tự động từ việc, số nhập tay bị bỏ qua", name),
                     "",
+                    measure(name, &m.title, "computed"),
                 ),
-                Some(m) if m.scope == "person" => self.d.add(
+                Some(m) if m.scope == "person" => self.d.add_ref(
                     "DAT05",
                     fp.clone(),
                     "measures",
                     &format!("measure '{}' là số của từng người, phải ghi trong person_measures", name),
                     "",
+                    measure(name, &m.title, "person"),
                 ),
                 _ => {}
             }
         }
         for pid in data.person_measures.keys() {
             if !self.people.contains_key(pid.as_str()) {
-                self.d.add("DAT05", fp.clone(), "person_measures", &format!("không có người '{}' trong people", pid), "");
+                let msg = format!("không có người '{}' trong people", pid);
+                self.d.add_ref("DAT05", fp.clone(), "person_measures", &msg, "", person(pid, "", "person_measures"));
             }
         }
         for sid in data.reviews.keys() {
             if sid != "org" && !self.people.contains_key(sid.as_str()) {
-                self.d.add("DAT05", fp.clone(), "reviews", &format!("không có người '{}' trong people", sid), "");
+                let msg = format!("không có người '{}' trong people", sid);
+                self.d.add_ref("DAT05", fp.clone(), "reviews", &msg, "", person(sid, "", "reviews"));
             }
         }
         let mut seen = std::collections::HashSet::new();
         for p in &data.people {
             if !seen.insert(p.id.as_str()) {
-                self.d.add("DAT01", fp.clone(), "people", &format!("id '{}' xuất hiện hai lần", p.id), "");
+                let msg = format!("id '{}' xuất hiện hai lần", p.id);
+                self.d.add_ref("DAT01", fp.clone(), "people", &msg, "", person(&p.id, &p.name, "id"));
             }
             if !matches!(p.scope.as_str(), "" | "none" | "unit" | "pct" | "all") {
                 let msg = format!("{}: scope '{}' không hợp lệ (none | unit | pct | all)", p.id, p.scope);
-                self.d.add("DAT01", fp.clone(), "people", &msg, "");
+                self.d.add_ref("DAT01", fp.clone(), "people", &msg, "", person(&p.id, &p.name, "scope"));
             }
         }
         let mut codes = std::collections::HashSet::new();
         for t in &data.tasks {
             if !codes.insert(t.code.as_str()) {
-                self.d.add("DAT01", fp.clone(), "tasks", &format!("mã việc '{}' xuất hiện hai lần", t.code), "");
+                let msg = format!("mã việc '{}' xuất hiện hai lần", t.code);
+                self.d.add_ref("DAT01", fp.clone(), "tasks", &msg, "", task(t, "code"));
             }
             if !matches!(t.status.as_str(), "new" | "doing" | "done" | "paused" | "cancelled") {
                 let msg = format!("{}: status '{}' không hợp lệ (new | doing | done | paused | cancelled)", t.code, t.status);
-                self.d.add("DAT01", fp.clone(), "tasks", &msg, "");
+                self.d.add_ref("DAT01", fp.clone(), "tasks", &msg, "", task(t, "status"));
             }
             if t.status == "done" && t.done.is_none() {
                 let msg = format!("{}: đã xong nhưng thiếu ngày done (không tính là đúng hạn hay trễ hạn)", t.code);
-                self.d.add("DAT06", fp.clone(), "tasks", &msg, "");
+                self.d.add_ref("DAT06", fp.clone(), "tasks", &msg, "", task(t, "done"));
             }
             if t.due.is_none() {
-                self.d.add("DAT01", fp.clone(), "tasks", &format!("{}: thiếu hạn (due)", t.code), "");
+                self.d.add_ref("DAT01", fp.clone(), "tasks", &format!("{}: thiếu hạn (due)", t.code), "", task(t, "due"));
             }
         }
     }

@@ -1004,7 +1004,7 @@ case("score-division-by-zero", P(BASE), [], data=D(""), data_diags=["warning DAT
 case("score-unknown-measure-in-data", P(BASE), [], data=D(T4, '''
 measures:
   khongCo: 5
-'''), data_diags=["warning DAT05"], scores={"org": 0.75})
+'''), data_diags=["warning DAT05"], scores={"org": 0.75}, data_refs=["DAT05 measure:khongCo:unknown"])
 case("score-input-with-unit", P('''
 measure tien VND {
 	from = input
@@ -1280,7 +1280,7 @@ case("score-data-unknown-person", P(BASE), [], data=D(T4, '''
 reviews:
   khongCo:
     p: {self: 90%}
-'''), data_diags=["warning DAT05"], scores={"org": 0.75})
+'''), data_diags=["warning DAT05"], scores={"org": 0.75}, data_refs=["DAT05 person:khongCo:reviews"])
 
 # ═══════════════════════════ v3: doc, what/basis, watch, có/không, agg, proof ═══════════════════════════
 DOCS = '''doc KH "Kế hoạch năm" {
@@ -1398,7 +1398,7 @@ kpi K {
 	score = value
 }
 ''' + ORG), [], data=D(T4 + "\n  - {code: T5, unit: A, owner: cv1, status: done, due: 2026-03-01}"), data_diags=["warning DAT06"],
-     items={"org/p/K": {"value": 80, "score": 0.8}}, desc="Tham số có/không dùng làm điều kiện; việc xong thiếu ngày xong là cảnh báo DAT06")
+     data_refs=["DAT06 task:T5:done"], items={"org/p/K": {"value": 80, "score": 0.8}}, desc="Tham số có/không dùng làm điều kiện; việc xong thiếu ngày xong là cảnh báo DAT06")
 case("param-bool-override", P(G + '''
 param chat "Chặt" = false
 kpi K {
@@ -1480,6 +1480,17 @@ measures:
   soTruong: {actual: 90, plan: 0}
 '''), data_diags=["warning DAT03"], scores={"org": None}, data_refs=["DAT03 measure:soTruong:plan"],
      desc="Mẫu số là kế hoạch của measure bằng 0: ref chỉ tới measure, field = plan")
+
+case("score-data-task-person-refs", P(BASE), [], data=D(T4 + '''
+  - {code: T1, name: "Việc trùng mã", unit: A, owner: cv1, status: done, due: 2026-03-01, done: 2026-02-20}
+  - {code: T5, name: "Báo cáo quý", unit: A, owner: cv1, status: xong, due: 2026-03-01}
+  - {code: T6, name: "Việc thiếu hạn", unit: A, owner: cv2, status: doing}
+  - {code: T7, name: "Việc xong thiếu ngày", unit: A, owner: cv2, status: done, due: 2026-03-01}
+''', people=PEOPLE + "  - {id: cv1, name: \"Trùng\", title: CV, unit: A, scope: none}\n  - {id: cv3, name: \"Chuyên viên 3\", title: CV, unit: A, scope: phong}\n"),
+     data_diags=["error DAT01", "error DAT01", "error DAT01", "error DAT01", "error DAT01", "warning DAT06"], scores={"org": 5 / 7},
+     data_refs=["DAT01 task:T1:code", "DAT01 task:T5:status", "DAT01 task:T6:due", "DAT06 task:T7:done",
+                "DAT01 person:cv1:id", "DAT01 person:cv3:scope"],
+     desc="Lỗi trong việc và người của tệp số liệu có ref kind = task / person (§13.1); việc có status sai không được tính (5/7)")
 
 def main():
     for d in glob.glob(os.path.join(ROOT, "[0-9]*")):

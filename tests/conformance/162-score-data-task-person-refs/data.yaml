@@ -1,0 +1,21 @@
+kpil_data: 2
+period: {from: 2026-01-01, to: 2026-12-31}
+as_of: 2026-12-31
+people:
+  - {id: cv1, name: "Chuyên viên 1", title: CV, unit: A, scope: none, manager: tp}
+  - {id: cv2, name: "Chuyên viên 2", title: CV, unit: A, scope: none, manager: tp}
+  - {id: tp, name: "Trưởng phòng", title: TP, unit: A, scope: unit, manager: pct}
+  - {id: pct, name: "Phó trưởng đơn vị", title: PCT, unit: "", scope: pct}
+  - {id: cv1, name: "Trùng", title: CV, unit: A, scope: none}
+  - {id: cv3, name: "Chuyên viên 3", title: CV, unit: A, scope: phong}
+tasks:
+- {code: T1, unit: A, owner: cv1, pct: pct, status: done, due: 2026-03-01, done: 2026-02-20}
+- {code: T2, unit: A, owner: cv1, pct: pct, status: done, due: 2026-03-01, done: 2026-03-10, delays: 1}
+- {code: T3, unit: A, owner: cv2, pct: pct, status: done, due: 2026-06-01, done: 2026-05-01, errors: 2}
+- {code: T4, unit: A, owner: cv2, pct: pct, status: doing, due: 2026-09-01}
+
+- {code: T1, name: "Việc trùng mã", unit: A, owner: cv1, status: done, due: 2026-03-01, done: 2026-02-20}
+- {code: T5, name: "Báo cáo quý", unit: A, owner: cv1, status: xong, due: 2026-03-01}
+- {code: T6, name: "Việc thiếu hạn", unit: A, owner: cv2, status: doing}
+- {code: T7, name: "Việc xong thiếu ngày", unit: A, owner: cv2, status: done, due: 2026-03-01}
+
