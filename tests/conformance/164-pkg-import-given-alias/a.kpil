@@ -1,0 +1,8 @@
+package t
+import c "chung"
+org O {
+	grading = c.G
+	part p 100% {
+		use c.K
+	}
+}

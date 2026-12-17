@@ -7,25 +7,25 @@ import (
 	"sort"
 	"strings"
 
-	kpilstd "kpil/std"
+	kpilpkgs "kpil/packages"
 	"kpil/syntax"
 )
 
-// thư viện chuẩn: ../std/*.kpil (gói kpil/std nhúng sẵn)
-var stdFS = kpilstd.FS
+// gói nhúng sẵn: ../packages/<ten>/<ten>.kpil. Chỉ để import kiểu cũ "kpil/<ten>" còn chạy.
+var stdFS = kpilpkgs.FS
 
-// StdSource trả mã nguồn một gói thư viện chuẩn (vd "nd335").
+// StdSource trả mã nguồn một gói nhúng sẵn (vd "nd335").
 func StdSource(name string) ([]byte, bool) {
-	b, err := stdFS.ReadFile(name + ".kpil")
+	b, err := stdFS.ReadFile(name + "/" + name + ".kpil")
 	return b, err == nil
 }
 
-// StdPackages liệt kê các gói thư viện chuẩn.
+// StdPackages liệt kê các gói nhúng sẵn.
 func StdPackages() []string {
 	ents, _ := stdFS.ReadDir(".")
 	var out []string
 	for _, e := range ents {
-		out = append(out, strings.TrimSuffix(e.Name(), ".kpil"))
+		out = append(out, e.Name())
 	}
 	return out
 }
@@ -307,11 +307,7 @@ func CompileSource(name, src string, opt Options) (*Package, *Diags) {
 // syntaxOnly trả một gói rỗng kèm các lỗi cú pháp (và lỗi đọc tệp).
 func syntaxOnly(files []*syntax.File, d *Diags) (*Package, *Diags) {
 	pkg := &Package{Units: NewUnitTable(), Imports: map[string]*Package{}, names: map[string]any{}, Policy: defaultPolicy()}
-	for _, f := range files {
-		if f != nil && f.Package != nil && pkg.Name == "" {
-			pkg.Name = f.Package.Name
-		}
-	}
+	pkg.Name = mainPackage(files)
 	d.policy = pkg.Policy
 	d.Sort()
 	return pkg, d
@@ -335,26 +331,84 @@ func loadStd(name string) (*Package, error) {
 	return p, nil
 }
 
-// Compile kiểm tra các tệp đã phân tích (cùng một package).
+// isBundled: import kiểu cũ "kpil/<ten>" (gói nhúng sẵn); còn lại là gói truyền kèm.
+func isBundled(path string) bool { return strings.HasPrefix(path, "kpil/") }
+
+// mainPackage: tên gói chính — gói đầu tiên không bị tệp của gói khác import (SPEC §2).
+func mainPackage(files []*syntax.File) string {
+	imported := map[string]bool{}
+	for _, f := range files {
+		if f == nil || f.Package == nil {
+			continue
+		}
+		for _, im := range f.Imports {
+			if im.Path != f.Package.Name {
+				imported[im.Path] = true
+			}
+		}
+	}
+	first := ""
+	for _, f := range files {
+		if f == nil || f.Package == nil {
+			continue
+		}
+		if !imported[f.Package.Name] {
+			return f.Package.Name
+		}
+		if first == "" {
+			first = f.Package.Name
+		}
+	}
+	return first
+}
+
+// Compile kiểm tra các tệp đã phân tích: các tệp của gói chính và của các gói mà nó import.
 func Compile(files []*syntax.File, opt Options) (*Package, *Diags) {
 	pol := defaultPolicy()
 	d := &Diags{policy: pol}
 	pkg := &Package{Units: NewUnitTable(), Imports: map[string]*Package{}, names: map[string]any{}, Policy: pol, termDims: map[syntax.Pos]Dim{}}
 	c := &checker{pkg: pkg, d: d, opt: opt}
+	pkg.Name = mainPackage(files)
+	// tách tệp của gói chính và tệp của các gói được import
+	wanted := map[string]bool{}
 	for _, f := range files {
-		if f == nil {
+		if f != nil && f.Package != nil && f.Package.Name == pkg.Name {
+			for _, im := range f.Imports {
+				wanted[im.Path] = true
+			}
+		}
+	}
+	var own []*syntax.File
+	given := map[string][]*syntax.File{}
+	for _, f := range files {
+		if f != nil && f.Package != nil && f.Package.Name != pkg.Name && wanted[f.Package.Name] {
+			given[f.Package.Name] = append(given[f.Package.Name], f)
+		} else {
+			own = append(own, f)
+		}
+	}
+	// gói được import có lỗi: chỉ báo lỗi của nó, không kiểm tra gói chính (tránh lỗi dây chuyền)
+	for _, name := range sortedKeys(given) {
+		_, gd := Compile(given[name], Options{})
+		for _, x := range gd.List {
+			if x.Severity == Error {
+				d.List = append(d.List, x)
+			}
+		}
+	}
+	if len(d.List) > 0 {
+		return pkg, d
+	}
+	files = own
+	for _, f := range files {
+		if f == nil || f.Package == nil {
 			continue
 		}
-		if f.Package == nil {
-			continue
-		}
-		if pkg.Name == "" {
-			pkg.Name = f.Package.Name
-		} else if pkg.Name != f.Package.Name {
+		if pkg.Name != f.Package.Name {
 			d.add("PKG01", f.Package.Pos, "", fmt.Sprintf("tệp thuộc package '%s' nhưng các tệp khác thuộc '%s' — mọi tệp phải cùng một package", f.Package.Name, pkg.Name), "")
 		}
 		for _, im := range f.Imports {
-			c.importPkg(im)
+			c.importPkg(im, given)
 		}
 	}
 	c.collect(files)
@@ -362,10 +416,14 @@ func Compile(files []*syntax.File, opt Options) (*Package, *Diags) {
 	return pkg, d
 }
 
-func (c *checker) importPkg(im *syntax.Import) {
+func (c *checker) importPkg(im *syntax.Import, given map[string][]*syntax.File) {
 	path := im.Path
-	if !strings.HasPrefix(path, "kpil/") {
-		c.d.add("PKG01", im.Pos, "", fmt.Sprintf("import %q: chỉ import được thư viện chuẩn \"kpil/…\" (có: %s); các tệp cùng bộ KPI thì truyền cùng lúc khi chạy lệnh", path, strings.Join(prefixAll(StdPackages(), "kpil/"), ", ")), "")
+	if !isBundled(path) && given[path] == nil {
+		msg := fmt.Sprintf("import %q: không có gói này trong các tệp truyền vào; truyền kèm tệp .kpil có dòng 'package %s'", path, path)
+		if path == c.pkg.Name {
+			msg = fmt.Sprintf("import %q: gói không import chính nó", path)
+		}
+		c.d.add("PKG01", im.Pos, "", msg, "")
 		return
 	}
 	name := strings.TrimPrefix(path, "kpil/")
@@ -373,24 +431,23 @@ func (c *checker) importPkg(im *syntax.Import) {
 	if im.Name != nil {
 		alias = im.Name.Name
 	}
-	p, err := loadStd(name)
-	if err != nil {
-		c.d.add("PKG01", im.Pos, "", err.Error(), "")
-		return
+	var p *Package
+	if isBundled(path) {
+		var err error
+		if p, err = loadStd(name); err != nil {
+			c.d.add("PKG01", im.Pos, "", err.Error(), "")
+			return
+		}
+	} else {
+		// mỗi lần import một bản riêng, như gói nhúng sẵn; lỗi đã báo ở Compile
+		p, _ = Compile(given[path], Options{})
+		p.Std = true
 	}
 	if old, ok := c.pkg.Imports[alias]; ok && old != p {
 		c.d.add("PKG01", im.Pos, "", fmt.Sprintf("bí danh '%s' đã dùng cho gói khác", alias), "")
 		return
 	}
 	c.pkg.Imports[alias] = p
-}
-
-func prefixAll(a []string, p string) []string {
-	out := make([]string, len(a))
-	for i, s := range a {
-		out[i] = p + s
-	}
-	return out
 }
 
 func sortedKeys[V any](m map[string]V) []string {

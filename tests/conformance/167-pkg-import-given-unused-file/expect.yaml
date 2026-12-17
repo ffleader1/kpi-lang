@@ -1,0 +1,3 @@
+desc: Truyền tệp của gói khác mà không import
+diags:
+- error PKG01@1:9

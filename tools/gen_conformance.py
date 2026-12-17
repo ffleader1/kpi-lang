@@ -2,7 +2,7 @@
 """Sinh bộ kiểm thử tuân thủ (conformance) của KPIL vào tests/conformance/.
 
 Mỗi ca là một thư mục NNN-ten/ gồm:
-  input.kpil      (hoặc nhiều tệp *.kpil cùng package)
+  input.kpil      (hoặc nhiều tệp *.kpil: một gói, có thể kèm gói được import)
   data.yaml       (tuỳ chọn) số liệu một kỳ để chấm điểm
   expect.yaml     kết quả mong đợi — xem tests/conformance/README.md
 
@@ -1491,6 +1491,24 @@ case("score-data-task-person-refs", P(BASE), [], data=D(T4 + '''
      data_refs=["DAT01 task:T1:code", "DAT01 task:T5:status", "DAT01 task:T6:due", "DAT06 task:T7:done",
                 "DAT01 person:cv1:id", "DAT01 person:cv3:scope"],
      desc="Lỗi trong việc và người của tệp số liệu có ref kind = task / person (§13.1); việc có status sai không được tính (5/7)")
+
+LIB = "package chung\n" + G + "\nparam heSo = 50% in 0%..100%\n" + K.replace("score = value", "score = value * heSo") + "\n"
+USELIB = 'org O {\n\tgrading = chung.G\n\tpart p 100% {\n\t\tuse chung.K\n\t}\n}\n'
+case("pkg-import-given", None, [], files={"a_chung.kpil": LIB, "b.kpil": 'package t\nimport "chung"\n' + USELIB},
+     data=D(T4), data_diags=[], scores={"org": 0.375}, params={"chung.heSo": "50%"},
+     desc="Import gói truyền kèm; tệp của gói được import đứng trước vẫn chọn đúng gói chính")
+case("pkg-import-given-alias", None, [], files={"a.kpil": 'package t\nimport c "chung"\n' + USELIB.replace("chung.", "c."), "b.kpil": LIB},
+     data=D(T4), data_diags=[], scores={"org": 0.75}, params={"c.heSo": "100%"}, desc="Bí danh và tham số của gói truyền kèm")
+case("pkg-import-given-missing", P('import "chung"\n' + BASE), ["error PKG01@2:1"], desc="Import gói mà không truyền kèm tệp")
+case("pkg-import-given-error", None, ["error REF01@3:46"], files={
+    "a.kpil": 'package t\nimport "chung"\norg O {\n\tgrading = chung.KhongCo\n\tpart p 100% { use chung.K }\n}\n',
+    "b.kpil": "package chung\n" + K.replace("tasks.count()", "tasks.cout()") + "\n"}, desc="Gói được import có lỗi: chỉ báo lỗi của nó")
+case("pkg-import-given-unused-file", None, ["error PKG01@1:9"], files={
+    "a.kpil": "package t\n" + BASE + "\n", "b.kpil": "package chung\n"}, desc="Truyền tệp của gói khác mà không import")
+case("pkg-import-given-nested", None, ["error PKG01@2:1"], files={
+    "a.kpil": 'package t\nimport "chung"\n' + USELIB, "b.kpil": 'package chung\nimport "khac"\n' + G + "\n" + K + "\n"},
+     desc="Gói được import không import tiếp gói truyền kèm")
+case("pkg-import-self", P('import "t"\n' + BASE), ["error PKG01@2:1"], desc="Gói import chính nó")
 
 def main():
     for d in glob.glob(os.path.join(ROOT, "[0-9]*")):

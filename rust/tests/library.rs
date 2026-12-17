@@ -118,8 +118,8 @@ fn std_packages_compile() {
             }
         }
     }
-    // std được nhúng từ ../std lúc build, không chép bản thứ hai
-    let on_disk = std::fs::read_to_string(root().join("std/nd335.kpil")).unwrap();
+    // gói nhúng sẵn lấy từ ../packages lúc build, không chép bản thứ hai
+    let on_disk = std::fs::read_to_string(root().join("packages/nd335/nd335.kpil")).unwrap();
     assert_eq!(std_source("nd335").unwrap(), on_disk);
 }
 

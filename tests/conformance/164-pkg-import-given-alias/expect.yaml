@@ -1,0 +1,7 @@
+desc: Bí danh và tham số của gói truyền kèm
+params:
+  c.heSo: 100%
+diags: []
+data_diags: []
+scores:
+  org: 0.75

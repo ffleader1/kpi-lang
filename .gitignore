@@ -6,7 +6,7 @@
 
 # Rust
 /rust/target/
-/rust/std/
+/rust/packages/
 
 # Python (tools/)
 __pycache__/

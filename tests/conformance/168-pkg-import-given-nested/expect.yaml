@@ -1,0 +1,3 @@
+desc: Gói được import không import tiếp gói truyền kèm
+diags:
+- error PKG01@2:1

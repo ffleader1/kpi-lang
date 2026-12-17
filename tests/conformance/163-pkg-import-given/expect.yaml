@@ -1,0 +1,7 @@
+desc: Import gói truyền kèm; tệp của gói được import đứng trước vẫn chọn đúng gói chính
+params:
+  chung.heSo: 50%
+diags: []
+data_diags: []
+scores:
+  org: 0.375

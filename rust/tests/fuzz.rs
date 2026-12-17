@@ -35,7 +35,7 @@ const FRAG: &[&str] = &[
 fn corpus() -> Vec<Vec<u8>> {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let mut out = Vec::new();
-    let mut dirs = vec![root.join("std"), root.join("examples"), root.join("tests").join("conformance")];
+    let mut dirs = vec![root.join("packages"), root.join("examples"), root.join("tests").join("conformance")];
     while let Some(d) = dirs.pop() {
         let Ok(rd) = std::fs::read_dir(&d) else { continue };
         for e in rd.flatten() {

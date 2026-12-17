@@ -1,0 +1,3 @@
+desc: 'Gói được import có lỗi: chỉ báo lỗi của nó'
+diags:
+- error REF01@3:46

@@ -1,0 +1,6 @@
+package t
+import "chung"
+org O {
+	grading = chung.KhongCo
+	part p 100% { use chung.K }
+}

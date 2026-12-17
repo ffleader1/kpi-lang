@@ -195,7 +195,7 @@ func (p *parser) parseFile() (f *File) {
 			imp.Path = p.tok.Lit
 			p.advance()
 		} else {
-			p.errorf(p.here(), "cần đường dẫn trong ngoặc kép sau 'import', vd import \"kpil/nd335\"")
+			p.errorf(p.here(), "cần đường dẫn trong ngoặc kép sau 'import', vd import \"nd335\"")
 		}
 		f.Imports = append(f.Imports, imp)
 		p.endOfItem("import")

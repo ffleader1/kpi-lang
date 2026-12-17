@@ -10,7 +10,7 @@ type File struct {
 	Decls   []Decl
 }
 
-// Import: import "kpil/nd335"  hoặc  import nd "kpil/nd335".
+// Import: import "nd335"  hoặc  import nd "nd335".
 type Import struct {
 	Pos  Pos
 	Name *Ident // có thể nil: mặc định là phần cuối đường dẫn

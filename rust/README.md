@@ -103,7 +103,7 @@ flags `--param`, `--data`, `--person`, `--json`, `--full`.
 | `gofmt.rs` | (`strconv`, `unicode`, `math`) | `Quote`, `FormatFloat`, `math.Max/Min`, character classes |
 | `unicode_tables.rs` | (`unicode`) | tables generated from Go by `tools/gen_unicode.go` |
 
-The standard library `../std/*.kpil` is embedded by `build.rs` with `include_str!` — there is no second
+The packages in `../packages/<name>/<name>.kpil` are embedded by `build.rs` with `include_str!` — there is no second
 copy.
 
 ## Tests
@@ -137,11 +137,11 @@ KPIL_FUZZ_ITERS=100000 cargo test --test fuzz
 
 ## Publishing to crates.io
 
-The published package cannot see `../std`, so copy the standard library in before `cargo publish`:
+The published package cannot see `../packages`, so copy the packages in before `cargo publish`:
 
 ```bash
-mkdir -p std && cp ../std/*.kpil std/ && cargo publish
+cp -r ../packages . && rm packages/go.mod packages/packages.go && cargo publish
 ```
 
-`build.rs` uses `../std` when it exists and `rust/std` otherwise (that directory is git-ignored).
+`build.rs` uses `../packages` when it exists and `rust/packages` otherwise (that directory is git-ignored).
 Tests need `../tests` and `../examples`, so they only run inside the repository.

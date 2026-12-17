@@ -5,18 +5,18 @@ use crate::diag::{Diagnostics, Severity};
 use crate::gofmt::quote;
 use crate::syntax::{self, BlockDecl, Expr, Pos, Setting};
 use crate::units::{Dim, Unit, UnitTable};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 mod std_sources {
     include!(concat!(env!("OUT_DIR"), "/std_sources.rs"));
 }
 
-/// Mã nguồn một gói thư viện chuẩn (vd "nd335").
+/// Mã nguồn một gói nhúng sẵn (vd "nd335").
 pub fn std_source(name: &str) -> Option<&'static str> {
     std_sources::STD_SOURCES.iter().find(|(n, _)| *n == name).map(|(_, s)| *s)
 }
 
-/// Các gói thư viện chuẩn.
+/// Các gói nhúng sẵn.
 pub fn std_packages() -> Vec<&'static str> {
     std_sources::STD_SOURCES.iter().map(|(n, _)| *n).collect()
 }
@@ -518,14 +518,7 @@ fn compile_parsed(sources: Vec<(String, Vec<u8>)>, mut d: Diagnostics, opt: &Opt
 
 /// Gói rỗng kèm các lỗi cú pháp (và lỗi đọc tệp).
 fn syntax_only(files: &[syntax::File], mut d: Diagnostics) -> (Package, Diagnostics) {
-    let mut pkg = Package::default();
-    for f in files {
-        if let Some(p) = &f.package {
-            if pkg.name.is_empty() {
-                pkg.name = p.name.clone();
-            }
-        }
-    }
+    let pkg = Package { name: main_package(files), ..Package::default() };
     d.policy = Some(pkg.policy.clone());
     d.sort();
     (pkg, d)
@@ -549,14 +542,46 @@ pub(crate) fn load_std(name: &str) -> Result<Package, String> {
     Ok(p)
 }
 
-/// Kiểm tra các tệp đã phân tích (cùng một package).
+/// Tên gói chính: gói đầu tiên không bị tệp của gói khác import (SPEC §2).
+fn main_package(files: &[syntax::File]) -> String {
+    let named = || files.iter().filter_map(|f| f.package.as_ref().map(|p| (f, p.name.as_str())));
+    let imported: HashSet<&str> =
+        named().flat_map(|(f, n)| f.imports.iter().map(|im| im.path.as_str()).filter(move |p| *p != n)).collect();
+    let main = named().map(|(_, n)| n).find(|n| !imported.contains(n)).or_else(|| named().map(|(_, n)| n).next());
+    main.unwrap_or("").to_string()
+}
+
+/// Kiểm tra các tệp đã phân tích: các tệp của gói chính và của các gói mà nó import.
 pub fn compile(files: &[syntax::File], opt: &Options) -> (Package, Diagnostics) {
     let mut c = Checker::new(opt);
+    c.pkg.name = main_package(files);
+    // tách tệp của gói chính và tệp của các gói được import
+    let name_of = |f: &syntax::File| f.package.as_ref().map(|p| p.name.clone());
+    let wanted: HashSet<&str> = files
+        .iter()
+        .filter(|f| name_of(f).as_deref() == Some(c.pkg.name.as_str()))
+        .flat_map(|f| f.imports.iter().map(|im| im.path.as_str()))
+        .collect();
+    let mut own: Vec<syntax::File> = Vec::new();
+    let mut given: BTreeMap<String, Vec<syntax::File>> = BTreeMap::new();
+    for f in files {
+        match name_of(f) {
+            Some(n) if n != c.pkg.name && wanted.contains(n.as_str()) => given.entry(n).or_default().push(f.clone()),
+            _ => own.push(f.clone()),
+        }
+    }
+    // gói được import có lỗi: chỉ báo lỗi của nó, không kiểm tra gói chính (tránh lỗi dây chuyền)
+    for fs in given.values() {
+        let (_, gd) = compile(fs, &Options::default());
+        c.d.list.extend(gd.list.into_iter().filter(|x| x.severity == Severity::Error));
+    }
+    if !c.d.list.is_empty() {
+        return c.finish();
+    }
+    let files = &own[..];
     for f in files {
         let Some(pk) = &f.package else { continue };
-        if c.pkg.name.is_empty() {
-            c.pkg.name = pk.name.clone();
-        } else if c.pkg.name != pk.name {
+        if c.pkg.name != pk.name {
             let msg = format!(
                 "tệp thuộc package '{}' nhưng các tệp khác thuộc '{}' — mọi tệp phải cùng một package",
                 pk.name, c.pkg.name
@@ -564,7 +589,7 @@ pub fn compile(files: &[syntax::File], opt: &Options) -> (Package, Diagnostics) 
             c.add("PKG01", pk.pos.clone(), "", &msg, "");
         }
         for im in &f.imports {
-            c.import_pkg(im);
+            c.import_pkg(im, &given);
         }
     }
     c.collect(files);
@@ -573,26 +598,32 @@ pub fn compile(files: &[syntax::File], opt: &Options) -> (Package, Diagnostics) 
 }
 
 impl Checker<'_> {
-    fn import_pkg(&mut self, im: &syntax::Import) {
+    fn import_pkg(&mut self, im: &syntax::Import, given: &BTreeMap<String, Vec<syntax::File>>) {
         let path = &im.path;
-        let Some(name) = path.strip_prefix("kpil/") else {
-            let all: Vec<String> = std_packages().iter().map(|p| format!("kpil/{}", p)).collect();
-            let msg = format!(
-                "import {}: chỉ import được thư viện chuẩn \"kpil/…\" (có: {}); các tệp cùng bộ KPI thì truyền cùng lúc khi chạy lệnh",
+        let bundled = path.strip_prefix("kpil/");
+        let loaded = match (bundled, given.get(path)) {
+            (Some(name), _) => load_std(name),
+            // mỗi lần import một bản riêng, như gói nhúng sẵn; lỗi đã báo ở compile
+            (None, Some(fs)) => {
+                let (mut p, _) = compile(fs, &Options::default());
+                p.std = true;
+                Ok(p)
+            }
+            (None, None) if *path == self.pkg.name => Err(format!("import {}: gói không import chính nó", quote(path))),
+            (None, None) => Err(format!(
+                "import {}: không có gói này trong các tệp truyền vào; truyền kèm tệp .kpil có dòng 'package {}'",
                 quote(path),
-                all.join(", ")
-            );
-            self.add("PKG01", im.pos.clone(), "", &msg, "");
-            return;
+                path
+            )),
         };
-        let alias = im.name.as_ref().map(|n| n.name.clone()).unwrap_or_else(|| name.to_string());
-        let p = match load_std(name) {
+        let p = match loaded {
             Ok(p) => p,
             Err(e) => {
                 self.add("PKG01", im.pos.clone(), "", &e, "");
                 return;
             }
         };
+        let alias = im.name.as_ref().map(|n| n.name.clone()).unwrap_or_else(|| bundled.unwrap_or(path).to_string());
         if self.pkg.imports.contains_key(&alias) {
             let msg = format!("bí danh '{}' đã dùng cho gói khác", alias);
             self.add("PKG01", im.pos.clone(), "", &msg, "");

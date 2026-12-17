@@ -428,11 +428,11 @@ func TestParseManyErrorsBailsOut(t *testing.T) {
 	}
 }
 
-// corpus: các tệp .kpil trong repo (std, examples) — dùng cho round-trip.
+// corpus: các tệp .kpil trong repo (packages, examples) — dùng cho round-trip.
 func corpus(t *testing.T) map[string][]byte {
 	t.Helper()
 	m := map[string][]byte{"sample": []byte(sample)}
-	for _, pat := range []string{"../../std/*.kpil", "../../examples/*.kpil", "../../examples/*/*.kpil"} {
+	for _, pat := range []string{"../../packages/*/*.kpil", "../../examples/*.kpil", "../../examples/*/*.kpil"} {
 		files, _ := filepath.Glob(pat)
 		for _, p := range files {
 			b, err := os.ReadFile(p)

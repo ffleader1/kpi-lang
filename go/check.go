@@ -1137,7 +1137,7 @@ func (c *checker) kpiScoring(k *KPI) {
 		if len(all) == 1 {
 			k.Scale = all[0]
 		} else if len(all) == 0 {
-			c.errh("REQ04", k.Pos, subj, "KPI chấm theo levels cần một scale, nhưng chưa có scale nào", `Khai báo scale, hoặc import "kpil/nd335" và dùng scale = nd335.Muc5`)
+			c.errh("REQ04", k.Pos, subj, "KPI chấm theo levels cần một scale, nhưng chưa có scale nào", `Khai báo scale, hoặc import "nd335" (truyền kèm tệp của gói) và dùng scale = nd335.Muc5`)
 			return
 		} else {
 			c.err("REQ04", k.Pos, subj, "có nhiều scale, cần ghi rõ scale = <tên>")

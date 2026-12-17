@@ -6,7 +6,7 @@ Mỗi thư mục `NNN-ten/` là một ca, **độc lập ngôn ngữ cài đặt
 
 ```
 NNN-ten/
-  input.kpil        một hoặc nhiều tệp *.kpil, cùng package (một gói)
+  input.kpil        một hoặc nhiều tệp *.kpil: một gói, có thể kèm gói được import
   data.yaml         (tùy chọn) số liệu một kỳ — có tệp này thì chấm điểm
   expect.yaml       kết quả mong đợi
 ```

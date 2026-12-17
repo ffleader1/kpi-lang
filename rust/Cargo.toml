@@ -6,9 +6,9 @@ description = "KPIL — a language for specifying and scoring KPIs (Rust impleme
 license = "MIT"
 readme = "README.md"
 build = "build.rs"
-# std/*.kpil nằm ở ../std (chung cho mọi bản cài đặt); khi đóng gói lên crates.io thì
-# build.rs đọc bản sao trong rust/std (xem README).
-include = ["src/**", "tests/**", "examples/**", "build.rs", "Cargo.toml", "README.md", "std/*.kpil"]
+# các gói KPIL nằm ở ../packages (chung cho mọi bản cài đặt); khi đóng gói lên crates.io thì
+# build.rs đọc bản sao trong rust/packages (xem README).
+include = ["src/**", "tests/**", "examples/**", "build.rs", "Cargo.toml", "README.md", "packages/*/*.kpil"]
 
 [lib]
 name = "kpil"

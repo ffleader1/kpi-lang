@@ -496,7 +496,7 @@ fn parse_many_errors_bails_out() {
 fn corpus() -> Vec<(String, Vec<u8>)> {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let mut out = vec![("sample".to_string(), SAMPLE.as_bytes().to_vec())];
-    let mut dirs = vec![root.join("std"), root.join("examples")];
+    let mut dirs = vec![root.join("packages"), root.join("examples")];
     while let Some(d) = dirs.pop() {
         let Ok(rd) = std::fs::read_dir(&d) else { continue };
         for e in rd.flatten() {

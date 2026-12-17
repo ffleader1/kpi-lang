@@ -37,7 +37,7 @@ Ví dụ ✅ là viết đúng, ❌ là viết sai kèm mã lỗi trình kiểm 
 11. [Tệp số liệu (YAML)](#11-tệp-số-liệu-yaml)
 12. [Dạng trung gian IR](#12-dạng-trung-gian-ir)
 13. [Chẩn đoán (mã lỗi)](#13-chẩn-đoán-mã-lỗi)
-14. [Thư viện chuẩn](#14-thư-viện-chuẩn)
+14. [Gói nd335](#14-gói-nd335)
 15. [Kiểm thử tuân thủ cho bản cài đặt khác](#15-kiểm-thử-tuân-thủ-cho-bản-cài-đặt-khác)
 16. [Sổ tay viết KPIL (cho người và LLM)](#16-sổ-tay-viết-kpil-cho-người-và-llm)
 
@@ -48,7 +48,7 @@ Ví dụ ✅ là viết đúng, ❌ là viết sai kèm mã lỗi trình kiểm 
 ```kpil
 package vd
 
-import "kpil/nd335"
+import "nd335"
 
 param tuDanhGia "Tỷ lệ tự đánh giá" = 30% in 0%..50%
 
@@ -111,11 +111,18 @@ tự động từ việc trên dashboard. Mỗi công chức khớp điều ki�
 - Tệp nguồn là văn bản **UTF-8**, đuôi `.kpil`.
 - Dòng đầu tiên có nghĩa (bỏ qua chú thích, dòng trống) **phải** là `package <tên>`.
 - Một **gói** là một hay nhiều tệp cùng tên package, kiểm tra chung như một tệp
-  (`kpil check a.kpil b.kpil c.kpil`). Các tệp khác package là lỗi `PKG01`.
-- `import` đứng ngay sau `package`, trước mọi khai báo. Chỉ import được **gói chuẩn** `kpil/…`
-  (§14). Có thể đặt bí danh: `import n "kpil/nd335"`; mặc định tên gói là phần cuối đường dẫn.
+  (`kpil check a.kpil b.kpil c.kpil`).
+- `import` đứng ngay sau `package`, trước mọi khai báo. `import "ten"` lấy gói `ten` từ **các tệp
+  truyền cùng lúc**: `kpil check cuc.kpil packages/nd335/nd335.kpil`. Có thể đặt bí danh:
+  `import n "nd335"`; mặc định bí danh là tên gói.
+- **Gói chính** (gói được kiểm tra, chấm điểm) là gói đầu tiên, theo thứ tự tệp, không bị gói khác
+  import. Tệp không thuộc gói chính, cũng không thuộc gói mà gói chính import, là lỗi `PKG01`.
+- Gói được import không import tiếp gói truyền kèm khác. Gói được import có lỗi thì **chỉ** báo lỗi
+  của nó, chưa kiểm tra gói chính; cảnh báo của nó không hiện khi kiểm tra gói chính.
+- `import "kpil/ten"` là **kiểu cũ**: lấy bản nhúng sẵn trong chương trình (§14), không cần truyền
+  tệp. Còn chạy để các bộ KPI cũ không hỏng, sẽ bỏ; bộ mới dùng `import "ten"`.
 - Dùng thành phần của gói đã import bằng `gói.Tên`: `nd335.XepLoai`, `use nd335.SoLuong`.
-- Mỗi lần import là một bản riêng của gói chuẩn, nên tham số truyền cho gói (§9) không lẫn giữa các lần chạy.
+- Mỗi lần import là một bản riêng của gói, nên tham số truyền cho gói (§9) không lẫn giữa các lần chạy.
 
 **Thứ tự khai báo không quan trọng**: có thể dùng một tên trước khi khai báo nó.
 
@@ -746,11 +753,11 @@ như giá trị mặc định:
 
 Khác hệ số được: `--param hanXuLy="2 day"` cho tham số khai báo bằng `hour` là hợp lệ.
 
-**Tham số của gói chuẩn**: `gói.tên`, ví dụ `--param nd335.mucTruMoiLoi=30%`. Chỉ áp cho lần
+**Tham số của gói đã import**: `gói.tên`, ví dụ `--param nd335.mucTruMoiLoi=30%`. Chỉ áp cho lần
 import trong lần chạy đó.
 
 Báo cáo và IR luôn ghi giá trị tham số **đã dùng**, đánh dấu tham số được truyền vào. Danh sách
-`params` của báo cáo gồm tham số của gói, rồi tham số của từng gói chuẩn đã import (theo thứ tự bí
+`params` của báo cáo gồm tham số của gói, rồi tham số của từng gói đã import (theo thứ tự bí
 danh), tên kèm bí danh: `nd335.mucTruMoiLoi`.
 
 ---
@@ -874,7 +881,7 @@ chương trình khác dùng mà không phải tự viết bộ phân tích cú p
 
 - Mọi đại lượng đã quy về **đơn vị gốc**; mọi tỷ lệ là phân số (`30%` → `0.3`).
 - Tham số đã thay giá trị cuối cùng (kể cả giá trị truyền vào).
-- Gói chuẩn đã import nằm trong khóa `std`.
+- Gói đã import (cả truyền kèm lẫn nhúng sẵn) nằm trong khóa `std`, theo bí danh.
 - Biểu thức là cây:
 
 | Nút | Ý nghĩa |
@@ -1047,9 +1054,12 @@ Các chẩn đoán khác không có `ref`. Kèm mọi `ref` lúc chấm một KP
 
 ---
 
-## 14. Thư viện chuẩn
+## 14. Gói nd335
 
-### `kpil/nd335` — Nghị định 335/2025/NĐ-CP
+Gói này là **nội dung** viết bằng KPIL, không phải một phần của ngôn ngữ. Nguồn duy nhất:
+`packages/nd335/nd335.kpil`.
+
+### `nd335` — Nghị định 335/2025/NĐ-CP
 
 Đánh giá, xếp loại công chức theo kết quả, sản phẩm (hiệu lực 01/01/2026). Xem mã nguồn đầy đủ:
 `kpil std nd335`.
@@ -1072,7 +1082,7 @@ Công chức: điểm kết quả = (a + b + c)/3. Lãnh đạo: thêm (d) và c
 
 ## 15. Kiểm thử tuân thủ cho bản cài đặt khác
 
-`tests/conformance/NNN-ten/` — mỗi thư mục một ca: các tệp `*.kpil` (một gói), `data.yaml`
+`tests/conformance/NNN-ten/` — mỗi thư mục một ca: các tệp `*.kpil` (một gói, có thể kèm gói được import), `data.yaml`
 (tùy chọn) và `expect.yaml`. Định dạng `expect.yaml` mô tả trong `tests/conformance/README.md`.
 Một bản cài đặt **tuân thủ** khi với mọi ca: tập chẩn đoán (mã, mức độ, dòng, cột nếu có ghi) khớp
 **đúng** (không thừa, không thiếu) và điểm, xếp loại khớp tới 1e-6.
@@ -1085,7 +1095,7 @@ Bộ ca được sinh bằng `python3 tools/gen_conformance.py`; thêm ca mới 
 
 ### 16.1 Quy tắc vàng
 
-1. Dòng đầu: `package ten`. Cần NĐ 335 thì `import "kpil/nd335"`.
+1. Dòng đầu: `package ten`. Cần NĐ 335 thì `import "nd335"` và truyền kèm `packages/nd335/nd335.kpil`.
 2. Mọi tỷ lệ, trọng số, điểm, ngưỡng xếp loại viết bằng **%**: `30%`, không viết `0.3` hay `30`.
 3. Số kèm đơn vị: **có dấu cách** `48 hour`; nhiều thành phần thì **ngoặc** `80000 (VND/employee)`.
 4. Thuộc tính viết `ten = giá-trị`, mỗi thuộc tính một dòng. Trong `{ }` của `review` viết `khóa: giá-trị`.

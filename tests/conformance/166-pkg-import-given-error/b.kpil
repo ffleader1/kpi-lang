@@ -1,0 +1,5 @@
+package chung
+kpi K "Tỷ lệ xong" {
+	formula = tasks.where(done).count() / tasks.cout()
+	score = value
+}

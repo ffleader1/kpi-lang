@@ -53,7 +53,7 @@ and a year of fictional data.
 |---|---|---|
 | Where | [`go/`](go) | [`rust/`](rust/README.md) |
 | Role | defines the behaviour, together with `spec/SPEC.md` | re-implementation that must produce **identical** results |
-| Standard library | `std/*.kpil`, embedded via the `kpil/std` package | the same `std/*.kpil`, via `include_str!` (no second copy) |
+| Bundled packages | `packages/<name>/<name>.kpil`, embedded via the `kpil/packages` module | the same files, via `include_str!` (no second copy) |
 
 Both have the same API and the same `kpil` command-line tool (same commands, flags, output and exit
 codes), and produce **the same JSON** for `check/score/ir --json`. A cross test runs both on every
@@ -92,7 +92,7 @@ kpil score … --param orgShare=50%                                          # c
 kpil explain … --kpi CriticalOnTime                                       # which tasks a KPI counts (org)
 kpil explain … --kpi Output --person plt-3 --json                          # … for one person
 kpil ir examples/acme/*.kpil --json                                        # intermediate form for other programs
-kpil std nd335                                                             # show a standard-library package
+kpil std nd335                                                             # show a bundled package
 kpil rules                                                                 # list all checker rules
 ```
 
@@ -114,18 +114,18 @@ report, issues := kpil.Score(pkg, data)
 ir := kpil.BuildIR(pkg)
 ```
 
-The module path is `kpil` (not a URL), and the standard library is a separate module `kpil/std`, so
+The module path is `kpil` (not a URL), and the bundled packages are a separate module `kpil/packages`, so
 another project uses it through `replace`:
 
 ```
 require (
 	kpil v0.0.0
-	kpil/std v0.0.0
+	kpil/packages v0.0.0
 )
 
 replace (
 	kpil => ../kpil/go
-	kpil/std => ../kpil/std
+	kpil/packages => ../kpil/packages
 )
 ```
 
@@ -184,7 +184,8 @@ rust/              Rust implementation (crate `kpil`: library + `kpil` binary)
   src/             source (see the module map in rust/README.md)
   tests/           conformance, library, CLI, syntax, fuzz, Go ↔ Rust cross test
 spec/              language specification
-std/               standard library written in KPIL (+ the `kpil/std` Go package that embeds it)
+packages/          KPI content written in KPIL, not part of the language (+ a Go module that embeds it)
+  nd335/           Decree 335/2025: import "nd335" and pass the file along with your own
 examples/
   acme/            fictional company: company KPIs, individual templates, a year of data
   errors/          deliberately broken files, to see what the checker reports

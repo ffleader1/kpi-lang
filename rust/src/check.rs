@@ -1366,7 +1366,7 @@ impl<'o> Checker<'o> {
                         kpos,
                         &subj,
                         "KPI chấm theo levels cần một scale, nhưng chưa có scale nào",
-                        "Khai báo scale, hoặc import \"kpil/nd335\" và dùng scale = nd335.Muc5",
+                        "Khai báo scale, hoặc import \"nd335\" (truyền kèm tệp của gói) và dùng scale = nd335.Muc5",
                     );
                     return;
                 }

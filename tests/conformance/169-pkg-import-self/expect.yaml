@@ -1,0 +1,3 @@
+desc: Gói import chính nó
+diags:
+- error PKG01@2:1

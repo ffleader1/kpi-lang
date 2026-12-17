@@ -227,7 +227,7 @@ impl<'a> Parser<'a> {
                 self.advance();
             } else {
                 let h = self.here();
-                self.errorf(h, "cần đường dẫn trong ngoặc kép sau 'import', vd import \"kpil/nd335\"".into());
+                self.errorf(h, "cần đường dẫn trong ngoặc kép sau 'import', vd import \"nd335\"".into());
             }
             f.imports.push(imp);
             self.end_of_item("import");

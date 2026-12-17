@@ -11,7 +11,7 @@ pub struct File {
     pub decls: Vec<Decl>,
 }
 
-/// `import "kpil/nd335"` hoặc `import nd "kpil/nd335"`.
+/// `import "nd335"` hoặc `import nd "nd335"`.
 #[derive(Clone, Debug)]
 pub struct Import {
     pub pos: Pos,
