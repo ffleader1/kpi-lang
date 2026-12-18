@@ -1,0 +1,20 @@
+package t
+param muc "Mức trừ" = 25% in 0%..100%
+param bat "Bật" = true
+kpi K {
+	what = "Mỗi lỗi trừ {muc}."
+	note = "Tính hệ số: {bat}."
+	formula = tasks.where(done && bat).mean(max(0, 1 - muc * errors))
+	score = value
+}
+grading G {
+	"Tốt" >= 80%
+	"Đạt" >= 50%
+	"Kém" < 50%
+}
+org O {
+	grading = G
+	part p 100% {
+		use K
+	}
+}

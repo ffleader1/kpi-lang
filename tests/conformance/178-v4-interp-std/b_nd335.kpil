@@ -1,0 +1,86 @@
+// Gói chuẩn nd335 — các khối dựng sẵn theo Nghị định 335/2025/NĐ-CP (hiệu lực 01/01/2026)
+// về theo dõi, đánh giá, xếp loại chất lượng cơ quan hành chính nhà nước và công chức.
+//
+// Dùng:   import "kpil/nd335"
+//         grading = nd335.XepLoai
+//         use nd335.SoLuong   use nd335.ChatLuong   use nd335.TienDo
+//
+// Các KPI ở đây tính trên "sản phẩm" = việc mà người được đánh giá là người thực hiện chính
+// (isOwner). Việc đã huỷ không tính. Hệ số quy đổi sản phẩm chuẩn lấy từ trường weight của việc
+// (mặc định 1), trừ khi tắt tham số tinhHeSo. Mức trừ mỗi lỗi lớn / mỗi lần chậm là tham số, đổi
+// được từ ngoài. Chữ mô tả ghi {tenThamSo} để luôn theo giá trị đang dùng (SPEC §17.2).
+package nd335
+
+doc ND335 "Nghị định 335/2025/NĐ-CP về theo dõi, đánh giá, xếp loại chất lượng cơ quan hành chính nhà nước và công chức" {
+	number = "335/2025/NĐ-CP"
+	note = "Hiệu lực từ 01/01/2026"
+}
+
+param mucTruMoiLoi "Mức trừ mỗi lỗi lớn" = 25% in 0%..100% {
+	what = "Mỗi lỗi lớn lãnh đạo ghi trên một việc làm việc đó mất bấy nhiêu ở mục Chất lượng (b). Ví dụ: đặt 25%, việc có 2 lỗi lớn còn 50%."
+	basis = [ND335("tiêu chí chất lượng (b)")]
+}
+param tinhHeSo "Tính hệ số quy đổi của việc" = true {
+	what = "Có: Số lượng (a) cộng theo hệ số của từng việc (việc hệ số 3 tính như 3 việc). Không: mỗi việc tính là 1, bỏ qua hệ số ghi trên việc."
+	basis = [ND335("tiêu chí số lượng (a): quy đổi sản phẩm chuẩn")]
+}
+param mucTruMoiLanCham "Mức trừ mỗi việc xong trễ" = 25% in 0%..100% {
+	what = "Mỗi việc xong trễ bị trừ bấy nhiêu ở mục Tiến độ (c). Ví dụ: đặt 25%, việc xong trễ còn 75%."
+	basis = [ND335("tiêu chí tiến độ (c)")]
+}
+
+// Xếp loại theo thang 100 điểm (90 điểm viết là 90%).
+grading XepLoai {
+	"Hoàn thành xuất sắc nhiệm vụ" >= 90%
+	"Hoàn thành tốt nhiệm vụ"      >= 70%
+	"Hoàn thành nhiệm vụ"          >= 50%
+	"Không hoàn thành nhiệm vụ"    <  50%
+	// Số "xuất sắc" không quá 20% số "tốt" trong cùng nhóm (có thể nâng lên 25% khi được phép).
+	limit "Hoàn thành xuất sắc nhiệm vụ" <= 20% of "Hoàn thành tốt nhiệm vụ"
+}
+
+// Thang 5 mức dùng cho KPI chấm theo ngưỡng (levels).
+scale Muc5 {
+	level "Không hoàn thành"     0%..65%
+	level "Cần cải thiện"       70%..80%
+	level "Hoàn thành"          85%..95%
+	level "Hoàn thành tốt"     100%..110% target
+	level "Hoàn thành xuất sắc" 115%..120%
+	step = 5%
+}
+
+// a — Số lượng: sản phẩm (quy đổi) đã hoàn thành / sản phẩm được giao. Tối đa 100%.
+kpi SoLuong "Số lượng việc đã xong (a)" {
+	what = "Tính trên các việc mình chủ trì (không tính việc đã huỷ): đã xong bao nhiêu so với số được giao. Khi tính hệ số ({tinhHeSo}), việc có hệ số lớn hơn 1 tính nặng hơn. Xong hết là 100 điểm, cao nhất. Ví dụ: được giao 10 việc hệ số 1, xong 8 việc thì được 80%, tức 80 điểm."
+	note = "Hệ số ghi trên từng việc, mặc định 1. Có tính hệ số hay không là tham số Tính hệ số quy đổi (đang: {tinhHeSo})."
+	basis = [ND335("tiêu chí số lượng (a)")]
+	formula = tasks.where(isOwner && done).sum(if(tinhHeSo, weight, 1)) / tasks.where(isOwner && !cancelled).sum(if(tinhHeSo, weight, 1))
+	score = min(value, 100%)
+}
+
+// b — Chất lượng: trung bình trên các sản phẩm đã xong, mỗi lỗi lớn trừ mucTruMoiLoi.
+kpi ChatLuong "Chất lượng sản phẩm (b)" {
+	what = "Tính trên các việc mình chủ trì đã xong: mỗi việc được 100%, mỗi lỗi lớn lãnh đạo ghi trên việc đó trừ {mucTruMoiLoi}, rồi lấy trung bình. Không có lỗi nào là 100 điểm. Ví dụ: xong 4 việc, 1 việc bị ghi 1 lỗi lớn thì việc đó còn 100% trừ {mucTruMoiLoi}, điểm là trung bình của 4 việc."
+	note = "Mức trừ mỗi lỗi lớn ({mucTruMoiLoi}) đổi được ở trang Quản trị (tham số Mức trừ mỗi lỗi lớn)."
+	basis = [ND335("tiêu chí chất lượng (b)")]
+	formula = tasks.where(isOwner && done).mean(max(0, 1 - mucTruMoiLoi * errors))
+	score = value
+}
+
+// c — Tiến độ: trung bình trên các sản phẩm đã xong, mỗi lần chậm không lý do khách quan trừ mucTruMoiLanCham.
+kpi TienDo "Tiến độ (c)" {
+	what = "Tính trên các việc mình chủ trì đã xong: việc xong kịp hạn ban đầu được 100%, việc xong sau hạn ban đầu bị trừ {mucTruMoiLanCham} (dù đã được dời hạn), rồi lấy trung bình. Không trễ việc nào là 100 điểm. Ví dụ: xong 4 việc, 1 việc trễ thì việc đó còn 100% trừ {mucTruMoiLanCham}, điểm là trung bình của 4 việc."
+	note = "Mỗi việc bị trừ nhiều nhất một lần. Mức trừ ({mucTruMoiLanCham} mỗi việc xong trễ) đổi được ở trang Quản trị (tham số Mức trừ mỗi việc xong trễ)."
+	basis = [ND335("tiêu chí tiến độ (c)")]
+	formula = tasks.where(isOwner && done).mean(max(0, 1 - mucTruMoiLanCham * delays))
+	score = value
+}
+
+// d — Kết quả của lĩnh vực/đơn vị phụ trách (cho lãnh đạo): tỷ lệ việc trong phạm vi quản lý
+// đã hoàn thành đúng hạn.
+kpi LinhVucPhuTrach "Kết quả lĩnh vực, đơn vị phụ trách (d)" {
+	what = "Dành cho lãnh đạo: tính trên mọi việc của phòng hoặc lĩnh vực mình phụ trách (không tính việc đã huỷ), xem bao nhiêu việc đã xong đúng hạn. Tất cả xong đúng hạn là 100 điểm. Ví dụ: phòng có 20 việc, 15 việc xong đúng hạn thì được 75%, tức 75 điểm."
+	basis = [ND335("tiêu chí kết quả lĩnh vực, đơn vị phụ trách (d) của lãnh đạo")]
+	formula = tasks.where(isManaged && done && onTime).count() / tasks.where(isManaged && !cancelled).count()
+	score = min(value, 100%)
+}

@@ -185,6 +185,10 @@ func (w *wordsCtx) call(x *syntax.CallExpr, row bool) string {
 		if len(x.Args) == 3 {
 			return w.expr(x.Args[0], row) + " (giới hạn trong " + w.expr(x.Args[1], row) + ".." + w.expr(x.Args[2], row) + ")"
 		}
+	case "if":
+		if len(x.Args) == 3 {
+			return "(" + w.expr(x.Args[1], row) + " nếu " + w.expr(x.Args[0], row) + ", không thì " + w.expr(x.Args[2], row) + ")"
+		}
 	case "coalesce":
 		var a []string
 		for _, el := range x.Args {

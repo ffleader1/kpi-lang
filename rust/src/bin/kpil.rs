@@ -160,7 +160,7 @@ fn run() {
             }
         }
     }
-    let (pkg, mut d) = compile_files(&f.files, &Options { params: f.params.clone() });
+    let (pkg, mut d) = compile_files(&f.files, &Options { params: f.params.clone(), ..Default::default() });
     d.sort();
     let n_err = d.count(Severity::Error);
     if cmd == "check" {

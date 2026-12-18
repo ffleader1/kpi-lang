@@ -1,0 +1,11 @@
+desc: 'Chương trình nhúng gửi đủ: không chẩn đoán'
+host:
+  task_fields:
+  - done
+  - proof
+  periods: true
+  feeds:
+  - giai_ngan
+  person_attrs:
+  - khoi
+diags: []

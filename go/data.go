@@ -100,6 +100,9 @@ type Person struct {
 	Unit    string `yaml:"unit" json:"unit"`
 	Scope   string `yaml:"scope" json:"scope"` // phạm vi quản lý: none | unit | pct | all
 	Manager string `yaml:"manager" json:"manager,omitempty"`
+	// v4 (§17.4): loại đối tượng (vd can_bo, co_so_gd) và thuộc tính tự do (vd khoi: P1), cho điều kiện for
+	Kind  string            `yaml:"kind" json:"kind,omitempty"`
+	Attrs map[string]string `yaml:"attrs" json:"attrs,omitempty"`
 }
 
 // Task: một việc (từ hệ thống theo dõi công việc).
@@ -135,6 +138,7 @@ type Data struct {
 	PersonMeasures map[string]map[string]*MValue      `yaml:"person_measures"`
 	Reviews        map[string]map[string]map[string]Q `yaml:"reviews"`
 	Targets        map[string]map[string]Q            `yaml:"targets"`
+	Feeds          map[string]*MValue                 `yaml:"feeds"` // v4: nguồn số liệu tự động (from = feed("…"))
 	File           string                             `yaml:"-"`
 }
 

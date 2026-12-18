@@ -1,0 +1,7 @@
+desc: '{tham số} trong what / note được thay bằng giá trị đang dùng, kể cả giá trị truyền từ ngoài'
+params:
+  muc: 30%
+  bat: 'false'
+diags: []
+what_has:
+  K: 'Mỗi lỗi trừ 30%. Tính hệ số: không.'

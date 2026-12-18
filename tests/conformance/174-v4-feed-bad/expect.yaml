@@ -1,0 +1,6 @@
+desc: feed nhận một tên viết thường dạng chuỗi
+diags:
+- error TYP02@3:9
+- error TYP02@6:9
+- warning USE01@2:1
+- warning USE01@5:1

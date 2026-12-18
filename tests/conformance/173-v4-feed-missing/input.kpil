@@ -1,0 +1,19 @@
+package t
+measure kinhPhi "Kinh phí đã giải ngân" VND {
+	from = feed("giai_ngan")
+}
+kpi GN "Giải ngân" {
+	formula = kinhPhi / plan(kinhPhi)
+	score = min(value, 100%)
+}
+grading G {
+	"Tốt" >= 80%
+	"Đạt" >= 50%
+	"Kém" < 50%
+}
+org O {
+	grading = G
+	part p 100% {
+		use GN
+	}
+}

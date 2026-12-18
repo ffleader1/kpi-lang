@@ -102,6 +102,9 @@ pub struct Package {
     pub(crate) names: HashMap<String, Named>,
     /// thứ nguyên của các phép tính trên tập việc, theo vị trí '(' (cho Term)
     pub(crate) term_dims: HashMap<Pos, Dim>,
+    /// v4: trường việc và thuộc tính người gói dùng (cho HOST01, §17)
+    pub(crate) used_fields: BTreeMap<String, Pos>,
+    pub(crate) used_attrs: BTreeMap<String, Pos>,
 }
 
 /// Một văn bản căn cứ: `doc Ten "Tiêu đề" { number = "…", url = "…" }`.
@@ -126,9 +129,15 @@ pub struct BasisRef {
 /// Phần mô tả cho người đọc (what, basis, note) của kpi, measure, part, param.
 #[derive(Clone, Debug, Default)]
 pub struct Meta {
+    /// đã thay {tham số} bằng giá trị đang dùng (v4, §17.2)
     pub what: String,
     pub note: String,
     pub basis: Vec<BasisRef>,
+    /// chữ như viết trong tệp (còn {tham số}) và vị trí, cho DOC02
+    pub(crate) what_src: String,
+    pub(crate) note_src: String,
+    pub(crate) what_pos: Pos,
+    pub(crate) note_pos: Pos,
 }
 
 impl Package {
@@ -196,6 +205,8 @@ pub struct Param {
     pub overridden: bool,
     /// giá trị đang dùng, dạng nguồn
     pub raw: String,
+    /// giá trị mặc định như viết trong tệp (cho DOC02)
+    pub(crate) def_raw: String,
     pub(crate) used: bool,
     pub(crate) has_value: bool,
 }
@@ -210,9 +221,11 @@ pub struct Measure {
     pub pkg: String,
     pub pos: Pos,
     pub unit: Unit,
-    /// None = nhập tay (from = input)
+    /// None = nhập tay (from = input) hoặc feed
     pub from: Option<Expr>,
     pub input: bool,
+    /// v4: from = feed("…"): số do chương trình nhúng gửi trong feeds
+    pub feed: String,
     pub every: String,
     pub source: String,
     /// required | optional | none
@@ -443,6 +456,8 @@ impl Default for Policy {
 pub struct Options {
     /// Giá trị tham số truyền từ ngoài: tên → biểu thức (vd "40%"); tham số gói chuẩn: "nd335.ten".
     pub params: BTreeMap<String, String>,
+    /// v4: những gì chương trình nhúng gửi; có thì kiểm tra HOST01 (§17.1). None = không kiểm tra.
+    pub host: Option<crate::v4::Host>,
 }
 
 impl Options {
@@ -452,7 +467,7 @@ impl Options {
         K: Into<String>,
         V: Into<String>,
     {
-        Options { params: params.into_iter().map(|(k, v)| (k.into(), v.into())).collect() }
+        Options { params: params.into_iter().map(|(k, v)| (k.into(), v.into())).collect(), host: None }
     }
 }
 
@@ -594,6 +609,12 @@ pub fn compile(files: &[syntax::File], opt: &Options) -> (Package, Diagnostics) 
     }
     c.collect(files);
     c.run();
+    crate::v4::interpolate(&mut c.pkg);
+    if let Some(h) = &opt.host {
+        if !c.d.list.iter().any(|x| x.severity == Severity::Error) {
+            crate::v4::check_host(&c.pkg, h, &mut c.d);
+        }
+    }
     c.finish()
 }
 

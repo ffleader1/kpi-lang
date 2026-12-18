@@ -1,0 +1,9 @@
+package t
+import "nd335"
+
+template T for title == "CV" {
+	grading = nd335.XepLoai
+	part p 100% {
+		use nd335.ChatLuong
+	}
+}

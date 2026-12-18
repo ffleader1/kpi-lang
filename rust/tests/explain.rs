@@ -74,7 +74,7 @@ fn explain_empty_and_note() {
 fn report_lists_std_params() {
     let src = "package t\nimport \"kpil/nd335\"\ntemplate T for title == \"CV\" {\n grading = nd335.XepLoai\n part p 100% { use nd335.ChatLuong }\n}\n";
     let params: BTreeMap<String, String> = [("nd335.mucTruMoiLoi".to_string(), "50%".to_string())].into();
-    let (pkg, d) = compile_source("a.kpil", src, &Options { params });
+    let (pkg, d) = compile_source("a.kpil", src, &Options { params, ..Default::default() });
     assert_eq!(d.count(Severity::Error), 0, "{:?}", d.list);
     let data = load_data("d.yaml", "kpil_data: 2\nperiod: {from: 2026-01-01, to: 2026-12-31}\nas_of: 2026-06-30\npeople: []\ntasks: []\n").unwrap();
     let (r, _) = score(&pkg, &data);

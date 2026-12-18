@@ -181,6 +181,9 @@ func (e *evaluator) checkData() {
 		if !ok {
 			e.d.addRef("DAT05", pos, "measures", fmt.Sprintf("'%s' không phải measure nào trong bộ KPI", name), "",
 				&Ref{Kind: "measure", Name: name, Field: "unknown"})
+		} else if m.Feed != "" {
+			e.d.addRef("DAT05", pos, "measures", fmt.Sprintf("measure '%s' lấy số từ feed(%q), số nhập tay bị bỏ qua", name, m.Feed), "",
+				&Ref{Kind: "measure", Name: name, Title: m.Title, Field: "computed"})
 		} else if !m.Input {
 			e.d.addRef("DAT05", pos, "measures", fmt.Sprintf("measure '%s' được tính tự động từ việc, số nhập tay bị bỏ qua", name), "",
 				&Ref{Kind: "measure", Name: name, Title: m.Title, Field: "computed"})

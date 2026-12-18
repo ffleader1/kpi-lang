@@ -123,7 +123,7 @@ fn person_task_field(n: &str) -> bool {
     matches!(n, "isOwner" | "isParticipant" | "isManaged")
 }
 
-const PERSON_FIELDS: &[&str] = &["id", "name", "title", "unit", "scope"];
+const PERSON_FIELDS: &[&str] = &["id", "name", "title", "unit", "scope", "kind"];
 
 fn builtin_func(n: &str) -> Option<&'static str> {
     Some(match n {
@@ -136,11 +136,14 @@ fn builtin_func(n: &str) -> Option<&'static str> {
         "clamp" => "clamp(x, thấp, cao)",
         "tag" => "tag(\"NQ57\"): việc có gắn tag này không",
         "coalesce" => "coalesce(a, b, …): giá trị đầu tiên tính được (bỏ qua giá trị thiếu số liệu)",
+        "attr" => "attr(\"khoi\"): thuộc tính của người (chỉ trong for của template)",
+        "if" => "if(điều kiện, a, b): a nếu điều kiện đúng, không thì b",
+        "feed" => "feed(\"giai_ngan\"): nguồn số liệu tự động (chỉ dùng làm from của measure)",
         _ => return None,
     })
 }
 
-const FUNC_NAMES: &[&str] = &["abs", "clamp", "coalesce", "max", "mean", "min", "plan", "prev", "tag"];
+const FUNC_NAMES: &[&str] = &["abs", "attr", "clamp", "coalesce", "feed", "if", "max", "mean", "min", "plan", "prev", "tag"];
 
 fn task_method(n: &str) -> Option<&'static str> {
     Some(match n {
@@ -271,6 +274,7 @@ impl Checker<'_> {
                 if person_task_field(n) {
                     en.person = true;
                 }
+                crate::v4::note_first(&mut self.pkg.used_fields, n, &x.pos);
                 return t;
             }
         }
@@ -518,10 +522,10 @@ impl Checker<'_> {
                     }
                 };
                 let m = &self.pkg.pkg(&alias).measures[mi];
-                if !m.input {
+                if !m.input && m.feed.is_empty() {
                     let what = if name == "plan" { "kế hoạch" } else { "số kỳ trước" };
                     let msg = format!(
-                        "measure '{}' tính từ dữ liệu việc nên không có {}; {}() chỉ dùng cho measure nhập tay (from = input)",
+                        "measure '{}' tính từ dữ liệu việc nên không có {}; {}() chỉ dùng cho measure nhập tay (from = input) hoặc lấy từ feed",
                         m.name, what, name
                     );
                     self.errh("CTX01", x.args[0].start(), &subj, &msg, "");
@@ -535,6 +539,54 @@ impl Checker<'_> {
                     en.person = true;
                 }
                 Type::num(dim)
+            }
+            "if" => {
+                if !arity(self, 3, Some(3)) {
+                    return Type::bad();
+                }
+                let Some(ts) = args(self, en) else { return Type::bad() };
+                if ts[0].k != TK::Bool {
+                    let msg = format!("if cần điều kiện đúng/sai ở đối số thứ nhất, nhưng là {}", ts[0]);
+                    self.err("TYP01", x.args[0].start(), &subj, &msg);
+                    return Type::bad();
+                }
+                for i in 1..=2 {
+                    if ts[i].k != TK::Num {
+                        let msg = format!("if cần số ở đối số thứ {}, nhưng là {}", i + 1, ts[i]);
+                        self.err("TYP01", x.args[i].start(), &subj, &msg);
+                        return Type::bad();
+                    }
+                }
+                if ts[2].dim != ts[1].dim {
+                    let msg = format!("if: hai nhánh phải cùng đơn vị ({} và {})", ts[1].dim, ts[2].dim);
+                    self.err("UNI01", x.args[2].start(), &subj, &msg);
+                    return Type::bad();
+                }
+                ts[1].clone()
+            }
+            "feed" => {
+                self.errh("CTX01", id.pos.clone(), &subj, "feed(…) chỉ dùng làm nguồn của measure", "vd: measure kinhPhi VND { from = feed(\"giai_ngan\") }");
+                Type::bad()
+            }
+            "attr" => {
+                if en.kind != EnvKind::Selector {
+                    self.err("CTX01", id.pos.clone(), &subj, "attr(…) chỉ dùng trong điều kiện for của template");
+                    return Type::bad();
+                }
+                if !arity(self, 1, Some(1)) {
+                    return Type::bad();
+                }
+                match &x.args[0] {
+                    Expr::Str(s) if !s.value.is_empty() => {
+                        let key = s.value.clone();
+                        crate::v4::note_first(&mut self.pkg.used_attrs, &key, &id.pos);
+                        Type::of(TK::Str)
+                    }
+                    _ => {
+                        self.errh("TYP02", x.args[0].start(), &subj, "attr nhận tên thuộc tính dạng chuỗi", "vd: attr(\"khoi\") == \"P1\"");
+                        Type::bad()
+                    }
+                }
             }
             "abs" => {
                 if !arity(self, 1, Some(1)) {
@@ -861,7 +913,7 @@ fn arity_text(min: usize, max: Option<usize>) -> String {
 
 fn context_hint(en: &Env) -> &'static str {
     match en.kind {
-        EnvKind::Selector => return "Trong 'for' chỉ dùng: id, name, title, unit, scope và param.",
+        EnvKind::Selector => return "Trong 'for' chỉ dùng: id, name, title, unit, scope, kind, attr(\"…\") và param.",
         EnvKind::Score => return "Trong score của kpi dùng: value, target, param.",
         EnvKind::Part => return "Trong score của part dùng: tên các KPI trong part và param.",
         EnvKind::Formula => {}

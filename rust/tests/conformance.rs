@@ -2,7 +2,8 @@
 //! Định dạng mô tả trong `tests/conformance/README.md`; quy tắc so khớp giống `conformance_test.go`.
 //!
 use kpil::report::EvalResult;
-use kpil::{compile_files, load_data_file, score, Diagnostic, Options, Severity};
+use kpil::v4::Host;
+use kpil::{compile_files, load_data_file, score, Diagnostic, Options, Package, Severity};
 use kpil::yaml::{parse_document, Decoder};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -18,6 +19,10 @@ struct Expect {
     grades: BTreeMap<String, String>,
     items: BTreeMap<String, BTreeMap<String, f64>>,
     parts: BTreeMap<String, Option<f64>>,
+    /// v4: Options.host
+    host: Option<Host>,
+    /// v4: tên → đoạn phải có trong what + " " + note
+    what_has: BTreeMap<String, String>,
 }
 
 fn load_expect(path: &Path) -> Expect {
@@ -64,6 +69,26 @@ fn load_expect(path: &Path) -> Expect {
                         }
                     }
                     e.items.insert(ik.to_string(), m);
+                }
+            }
+            "host" => {
+                let mut h = Host::default();
+                let strs = |d: &mut Decoder, n| d.seq(n, "[]string").into_iter().map(|x| x.scalar().unwrap_or("").to_string()).collect::<Vec<_>>();
+                for (hk, hv, hl) in d.map(v, "kpil.Host") {
+                    match hk {
+                        "task_fields" => h.task_fields = strs(&mut d, hv),
+                        "feeds" => h.feeds = strs(&mut d, hv),
+                        "person_attrs" => h.person_attrs = strs(&mut d, hv),
+                        "periods" => h.periods = d.bool(hv).unwrap_or(false),
+                        _ => d.unknown_field(hl, hk, "kpil.Host"),
+                    }
+                }
+                e.host = Some(h);
+            }
+            "what_has" => {
+                for (wk, wv, _) in d.map(v, "map[string]string") {
+                    let s = d.string(wv);
+                    e.what_has.insert(wk.to_string(), s);
                 }
             }
             _ => d.unknown_field(line, k, "kpil.expectFile"),
@@ -212,6 +237,27 @@ fn conformance() {
     assert!(failures.is_empty(), "\n{}", failures.join("\n"));
 }
 
+/// what + " " + note của khai báo tên `name` ("K" hoặc "nd335.ChatLuong").
+fn meta_text(pkg: &Package, name: &str) -> String {
+    let (p, n) = match name.split_once('.') {
+        Some((a, r)) => match pkg.imports.get(a) {
+            Some(p) => (p, r),
+            None => return String::new(),
+        },
+        None => (pkg, name),
+    };
+    if let Some(k) = p.kpis.iter().find(|k| k.name == n) {
+        return format!("{} {}", k.meta.what, k.note); // trường IR đọc
+    }
+    if let Some(m) = p.measures.iter().find(|m| m.name == n) {
+        return format!("{} {}", m.meta.what, m.meta.note);
+    }
+    if let Some(x) = p.params.iter().find(|x| x.name == n) {
+        return format!("{} {}", x.meta.what, x.meta.note);
+    }
+    String::new()
+}
+
 fn near(a: f64, b: f64) -> bool {
     (a - b).abs() < 1e-6
 }
@@ -242,10 +288,16 @@ fn run_case(dir: &Path, exp: &Expect, problems: &mut Vec<String>) {
         None
     };
     params.extend(exp.params.clone());
-    let (pkg, d) = compile_files(&files, &Options { params });
+    let (pkg, d) = compile_files(&files, &Options { params, host: exp.host.clone() });
     let got: Vec<Got> = d.list.iter().map(got_of).collect();
     for p in match_diags(&exp.diags, &got) {
         problems.push(format!("chẩn đoán khi kiểm tra: {}", p));
+    }
+    for (name, want) in &exp.what_has {
+        let got = meta_text(&pkg, name);
+        if !got.contains(want.as_str()) {
+            problems.push(format!("what/note của {} là {:?}, cần có {:?}", name, got, want));
+        }
     }
     let Some(data) = data else { return };
     if d.count(Severity::Error) > 0 {

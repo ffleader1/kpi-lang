@@ -1,0 +1,5 @@
+desc: Measure lấy số từ nguồn tự động feed(…) của chương trình nhúng; tên measure tuỳ ý
+diags: []
+data_diags: []
+scores:
+  org: 0.82

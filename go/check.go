@@ -68,7 +68,8 @@ func (c *checker) declare(name *syntax.Ident, v any, what string) bool {
 
 // Tên có sẵn không được đặt lại.
 var reservedNames = map[string]bool{"tasks": true, "input": true, "value": true, "target": true, "plan": true, "prev": true,
-	"abs": true, "min": true, "max": true, "mean": true, "clamp": true, "tag": true, "coalesce": true, "org": true}
+	"abs": true, "min": true, "max": true, "mean": true, "clamp": true, "tag": true, "coalesce": true, "org": true,
+	"feed": true, "attr": true, "if": true}
 
 func kindOf(v any) string {
 	switch v.(type) {
@@ -293,6 +294,7 @@ func (c *checker) run() {
 		c.eval(b)
 	}
 	c.templateOverlap()
+	c.docLiterals()
 	// 8. không dùng tới
 	if !pkg.Std {
 		c.unused()
@@ -406,10 +408,11 @@ func (c *checker) meta(set map[string]*syntax.Setting, subj string) Meta {
 			c.errh("TYP01", s.Value.Start(), subj, k+" phải là chuỗi", `vd: what = "Tỷ lệ việc xong đúng hạn trong các việc đã đến hạn"`)
 			continue
 		}
+		c.checkInterp(v, s.Value.Start(), subj, k)
 		if k == "what" {
-			m.What = v
+			m.What, m.whatSrc, m.whatPos = v, v, s.Value.Start()
 		} else {
-			m.Note = v
+			m.Note, m.noteSrc, m.notePos = v, v, s.Value.Start()
 		}
 	}
 	s, ok := set["basis"]
@@ -498,6 +501,7 @@ func (c *checker) params() {
 		}
 		p.Value, p.Unit = v, unitForDim(dim, pd.Default)
 		p.Raw = syntax.ExprString(pd.Default)
+		p.defRaw = p.Raw
 		if pd.Range != nil {
 			lo, dl, ok1 := c.constEval(pd.Range.Lo, nil)
 			hi, dh, ok2 := c.constEval(pd.Range.Hi, nil)
@@ -845,6 +849,13 @@ func (c *checker) measureHeader(m *Measure) {
 	if s, ok := set["from"]; ok {
 		if v, isId := ident(s.Value); isId && v == "input" {
 			m.Input = true
+		} else if name, isFeed, good := feedCall(s.Value); isFeed {
+			m.Input = false
+			if good {
+				m.Feed = name
+			} else {
+				c.errh("TYP02", s.Value.Start(), subj, "feed nhận đúng một tên nguồn viết thường, dạng chuỗi", `vd: from = feed("giai_ngan")`)
+			}
 		} else {
 			m.Input, m.From = false, s.Value
 		}
@@ -889,8 +900,8 @@ func (c *checker) measureHeader(m *Measure) {
 		switch {
 		case v != "last" && v != "sum" && v != "mean" && v != "min" && v != "max":
 			c.err("SYN04", s.Value.Start(), subj, "agg chỉ nhận: last (kỳ mới nhất) | sum (cộng các kỳ) | mean | min | max")
-		case !m.Input:
-			c.err("SYN04", s.Value.Start(), subj, "agg chỉ dùng cho measure nhập tay (from = input)")
+		case !m.Input && m.Feed == "":
+			c.err("SYN04", s.Value.Start(), subj, "agg chỉ dùng cho measure nhập tay (from = input) hoặc lấy từ feed")
 		default:
 			m.Agg = v
 		}

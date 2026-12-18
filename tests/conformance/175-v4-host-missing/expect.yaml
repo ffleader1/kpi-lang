@@ -1,0 +1,12 @@
+desc: 'Chương trình nhúng không gửi proof, periods, feed giai_ngan, thuộc tính khoi: HOST01 ngay khi kiểm tra'
+host:
+  task_fields:
+  - done
+  periods: false
+  feeds: []
+  person_attrs: []
+diags:
+- error HOST01@12:32
+- error HOST01@2:1
+- error HOST01@8:1
+- error HOST01@36:16

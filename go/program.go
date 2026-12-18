@@ -50,6 +50,9 @@ type Package struct {
 
 	names    map[string]any     // không gian tên cấp tệp
 	termDims map[syntax.Pos]Dim // thứ nguyên của các phép tính trên tập việc (cho Term)
+	// v4: trường việc và thuộc tính người gói dùng (cho HOST01, §17)
+	usedFields map[string]syntax.Pos
+	usedAttrs  map[string]syntax.Pos
 }
 
 // Doc: một văn bản căn cứ (doc Ten "Tiêu đề" { number = "…", url = "…" }).
@@ -70,9 +73,12 @@ type BasisRef struct {
 
 // Meta: phần mô tả cho người đọc (what, basis, note) của kpi, measure, part, param.
 type Meta struct {
-	What  string
+	What  string // đã thay {tham số} bằng giá trị đang dùng (v4, §17.2)
 	Note  string
 	Basis []BasisRef
+	// chữ như viết trong tệp (còn {tham số}) và vị trí, cho DOC02
+	whatSrc, noteSrc string
+	whatPos, notePos syntax.Pos
 }
 
 // Lookup tìm một khai báo cấp tệp theo tên.
@@ -91,6 +97,7 @@ type Param struct {
 	Lo, Hi      *float64
 	Overridden  bool
 	Raw         string // giá trị đang dùng, dạng nguồn
+	defRaw      string // giá trị mặc định như viết trong tệp (cho DOC02)
 	used        bool
 }
 
@@ -102,8 +109,9 @@ type Measure struct {
 	owner       *Package
 	Pos         syntax.Pos
 	Unit        Unit
-	From        syntax.Expr // nil = nhập tay (from = input)
+	From        syntax.Expr // nil = nhập tay (from = input) hoặc feed
 	Input       bool
+	Feed        string // v4: from = feed("…"): số do chương trình nhúng gửi trong feeds
 	Every       string
 	Source      string
 	Evidence    string // required | optional | none
@@ -259,6 +267,8 @@ func defaultPolicy() *Policy {
 // Options cho Compile.
 type Options struct {
 	Params map[string]string // giá trị tham số truyền từ ngoài: tên → biểu thức (vd "40%")
+	// v4: những gì chương trình nhúng gửi; có thì kiểm tra HOST01 (§17.1). nil = không kiểm tra.
+	Host *Host
 }
 
 // CompileFiles đọc, phân tích và kiểm tra các tệp của một gói.
@@ -413,6 +423,10 @@ func Compile(files []*syntax.File, opt Options) (*Package, *Diags) {
 	}
 	c.collect(files)
 	c.run()
+	interpolate(pkg)
+	if opt.Host != nil && d.Count(Error) == 0 {
+		checkHost(pkg, opt.Host, d)
+	}
 	return pkg, d
 }
 

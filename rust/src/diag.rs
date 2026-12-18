@@ -267,6 +267,8 @@ static RULES: &[Rule] = &[
     r("QUA01", "Phần chấm tay (review) chiếm tỷ trọng vượt trần", W, "qualitative_max"),
     r("USE01", "Khai báo nhưng không được dùng", W, "unused"),
     r("DOC01", "KPI hoặc measure thiếu mô tả đo gì (what) hoặc văn bản căn cứ (basis)", Severity::Off, "require_basis"),
+    r("DOC02", "Chữ mô tả ghi cứng giá trị của một tham số", Severity::Warning, ""),
+    r("HOST01", "Bộ KPI dùng thứ mà chương trình nhúng không gửi", Severity::Error, ""),
     r("DAT01", "Số liệu không hợp lệ", E, ""),
     r("DAT02", "Thiếu số liệu", E, ""),
     r("DAT03", "Không tính được (chia cho 0, tập việc rỗng…)", W, ""),

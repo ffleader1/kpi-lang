@@ -1,0 +1,10 @@
+desc: 'if(điều kiện, a, b): tham số tắt hệ số thì mỗi việc tính 1 (1/2 = 50%); 50% không lớn hơn 50% nên score = value'
+params:
+  tinh: 'false'
+diags: []
+data_diags: []
+items:
+  org/p/K:
+    value: 50
+  org/p/K2:
+    score: 0.5

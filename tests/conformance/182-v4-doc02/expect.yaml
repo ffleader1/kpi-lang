@@ -1,0 +1,3 @@
+desc: 'what ghi cứng giá trị mặc định của tham số KPI dùng: cảnh báo, gợi ý viết {muc}'
+diags:
+- warning DOC02@4:9

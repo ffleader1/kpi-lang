@@ -65,7 +65,7 @@ pub(crate) fn freq_rank(v: &str) -> i32 {
 }
 
 const RESERVED: &[&str] =
-    &["tasks", "input", "value", "target", "plan", "prev", "abs", "min", "max", "mean", "clamp", "tag", "coalesce", "org"];
+    &["tasks", "input", "value", "target", "plan", "prev", "abs", "min", "max", "mean", "clamp", "tag", "coalesce", "org", "feed", "attr", "if"];
 
 const KPI_SETTINGS: &[&str] = &[
     "formula",
@@ -287,6 +287,7 @@ impl<'o> Checker<'o> {
                         unit: Unit::default(),
                         from: None,
                         input: false,
+                        feed: String::new(),
                         every: String::new(),
                         source: String::new(),
                         evidence: String::new(),
@@ -392,6 +393,7 @@ impl<'o> Checker<'o> {
             self.eval(b);
         }
         self.template_overlap();
+        self.doc_literals();
         // 8. không dùng tới
         if !self.pkg.std {
             self.unused();
@@ -495,10 +497,16 @@ impl<'o> Checker<'o> {
             let Some(s) = set.get(k) else { continue };
             match str_lit(&s.value) {
                 Some(v) => {
+                    let v = v.to_string();
+                    self.check_interp(&v, &s.value.start(), subj, k);
                     if k == "what" {
-                        m.what = v.to_string();
+                        m.what = v.clone();
+                        m.what_src = v;
+                        m.what_pos = s.value.start();
                     } else {
-                        m.note = v.to_string();
+                        m.note = v.clone();
+                        m.note_src = v;
+                        m.note_pos = s.value.start();
                     }
                 }
                 None => self.errh(
@@ -635,6 +643,7 @@ impl<'o> Checker<'o> {
                 p.unit = unit_for_dim(&dim, default);
                 p.has_value = true;
                 p.raw = expr_string(default);
+                p.def_raw = p.raw.clone();
             }
             let subj = format!("param {}", pname);
             if let Some(range) = &pd.range {
@@ -1007,8 +1016,23 @@ impl<'o> Checker<'o> {
         }
         let mut input = true;
         let mut from = None;
+        let mut feed = String::new();
         if let Some(s) = set.get("from") {
-            if ident_of(&s.value) != Some("input") {
+            if ident_of(&s.value) == Some("input") {
+                input = true;
+            } else if let Some(f) = crate::v4::feed_call(&s.value) {
+                input = false;
+                match f {
+                    Some(name) => feed = name,
+                    None => self.errh(
+                        "TYP02",
+                        s.value.start(),
+                        &subj,
+                        "feed nhận đúng một tên nguồn viết thường, dạng chuỗi",
+                        "vd: from = feed(\"giai_ngan\")",
+                    ),
+                }
+            } else {
                 input = false;
                 from = Some(s.value.clone());
             }
@@ -1051,6 +1075,7 @@ impl<'o> Checker<'o> {
             let m = &mut self.pkg.measures[mi];
             m.input = input;
             m.from = from;
+            m.feed = feed.clone();
             m.source = source.clone();
             m.every = every.clone();
             m.evidence = evidence;
@@ -1062,8 +1087,8 @@ impl<'o> Checker<'o> {
             let v = ident_of(&s.value).unwrap_or("");
             if !matches!(v, "last" | "sum" | "mean" | "min" | "max") {
                 self.err("SYN04", s.value.start(), &subj, "agg chỉ nhận: last (kỳ mới nhất) | sum (cộng các kỳ) | mean | min | max");
-            } else if !input {
-                self.err("SYN04", s.value.start(), &subj, "agg chỉ dùng cho measure nhập tay (from = input)");
+            } else if !input && feed.is_empty() {
+                self.err("SYN04", s.value.start(), &subj, "agg chỉ dùng cho measure nhập tay (from = input) hoặc lấy từ feed");
             } else {
                 self.pkg.measures[mi].agg = v.to_string();
             }

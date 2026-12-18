@@ -1,0 +1,38 @@
+package t
+grading G {
+	"Tốt" >= 80%
+	"Đạt" >= 50%
+	"Kém" < 50%
+}
+kpi K "Tỷ lệ xong" {
+	formula = tasks.where(done).count() / tasks.count()
+	score = value
+}
+org O {
+	grading = G
+	part p 100% {
+		use K
+	}
+}
+kpi Mine "Việc của mình" {
+	formula = tasks.where(isOwner && done).count() / tasks.where(isOwner).count()
+	score = value
+}
+template A "Khối P1" for kind == "can_bo" && attr("khoi") == "P1" {
+	grading = G
+	part p 100% {
+		use Mine
+	}
+}
+template B "Khối P2" for attr("khoi") == "P2" {
+	grading = G
+	part p 100% {
+		use Mine
+	}
+}
+template C "Cơ sở" for kind == "co_so_gd" {
+	grading = G
+	part p 100% {
+		use K
+	}
+}

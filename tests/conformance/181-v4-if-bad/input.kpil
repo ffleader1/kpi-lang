@@ -1,0 +1,21 @@
+package t
+kpi K {
+	formula = tasks.where(done).sum(if(1, weight, 1)) / tasks.count()
+	score = value
+}
+kpi K2 {
+	formula = if(true, tasks.count(), 1) / tasks.count()
+	score = value
+}
+grading G {
+	"Tốt" >= 80%
+	"Đạt" >= 50%
+	"Kém" < 50%
+}
+org O {
+	grading = G
+	part p 100% {
+		use K
+		use K2
+	}
+}

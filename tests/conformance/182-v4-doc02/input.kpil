@@ -1,0 +1,19 @@
+package t
+param muc = 25% in 0%..100%
+kpi K {
+	what = "Mỗi lỗi trừ 25%."
+	note = "Đạt 90% là tốt."
+	formula = tasks.where(done).mean(max(0, 1 - muc * errors))
+	score = value
+}
+grading G {
+	"Tốt" >= 80%
+	"Đạt" >= 50%
+	"Kém" < 50%
+}
+org O {
+	grading = G
+	part p 100% {
+		use K
+	}
+}

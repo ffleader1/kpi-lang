@@ -1,0 +1,6 @@
+desc: Chữ của gói được import theo tham số truyền vào gói đó
+params:
+  nd335.mucTruMoiLoi: 30%
+diags: []
+what_has:
+  nd335.ChatLuong: trừ 30%

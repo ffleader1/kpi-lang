@@ -1,0 +1,41 @@
+package t
+measure suCo "Số sự cố" task {
+	from = input
+	every = month
+	agg = sum
+	source = "Báo cáo giám sát"
+}
+measure kinhPhi VND {
+	from = feed("giai_ngan")
+}
+kpi K {
+	formula = tasks.where(done && proof).count() / tasks.count()
+	score = value
+}
+kpi K2 {
+	formula = suCo / plan(suCo)
+	score = value
+}
+kpi K3 {
+	formula = kinhPhi / plan(kinhPhi)
+	score = value
+}
+grading G {
+	"Tốt" >= 80%
+	"Đạt" >= 50%
+	"Kém" < 50%
+}
+org O {
+	grading = G
+	part p 100% {
+		use K
+		use K2
+		use K3
+	}
+}
+template T for attr("khoi") == "P1" {
+	grading = G
+	part p 100% {
+		use K
+	}
+}

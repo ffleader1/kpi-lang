@@ -1,0 +1,8 @@
+desc: Chọn template theo loại (kind) và thuộc tính (attr) của người, không theo mã người
+diags: []
+data_diags: []
+scores:
+  org: 0.75
+  cv1: 1.0
+  cv2: 0.5
+  cs1: 0.75

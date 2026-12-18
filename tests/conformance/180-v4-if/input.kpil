@@ -1,0 +1,22 @@
+package t
+param tinh "Tính hệ số" = true
+kpi K {
+	formula = tasks.where(done).sum(if(tinh, weight, 1)) / tasks.sum(if(tinh, weight, 1))
+	score = value
+}
+kpi K2 {
+	formula = tasks.where(done).count() / tasks.count()
+	score = if(value > 50%, 100%, value)
+}
+grading G {
+	"Tốt" >= 80%
+	"Đạt" >= 50%
+	"Kém" < 50%
+}
+org O {
+	grading = G
+	part p 100% {
+		use K
+		use K2
+	}
+}

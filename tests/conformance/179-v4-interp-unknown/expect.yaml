@@ -1,0 +1,3 @@
+desc: '{…} phải là tên một tham số'
+diags:
+- error REF01@3:9

@@ -204,6 +204,16 @@ impl<'a> W<'a> {
                     );
                 }
             }
+            "if" => {
+                if x.args.len() == 3 {
+                    return format!(
+                        "({} nếu {}, không thì {})",
+                        self.expr(&x.args[1], row),
+                        self.expr(&x.args[0], row),
+                        self.expr(&x.args[2], row)
+                    );
+                }
+            }
             "coalesce" => {
                 let a: Vec<String> = x.args.iter().map(|el| self.expr(el, row)).collect();
                 return a.join(", nếu không có thì ");

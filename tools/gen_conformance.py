@@ -38,10 +38,10 @@ BASE = G + "\n" + K + "\n" + ORG
 
 cases = []
 def case(name, src, diags=(), desc="", data=None, data_diags=None, scores=None, grades=None,
-         items=None, parts=None, params=None, files=None, raw=False, data_refs=None):
+         items=None, parts=None, params=None, files=None, raw=False, data_refs=None, host=None, what_has=None):
     cases.append(dict(name=name, src=src, diags=list(diags), desc=desc, data=data, data_diags=data_diags,
                       scores=scores, grades=grades, items=items, parts=parts, params=params, files=files, raw=raw,
-                      data_refs=data_refs))
+                      data_refs=data_refs, host=host, what_has=what_has))
 
 def P(body):
     """Thêm dòng package ở đầu; dòng 2 của tệp là dòng đầu của body."""
@@ -1510,6 +1510,202 @@ case("pkg-import-given-nested", None, ["error PKG01@2:1"], files={
      desc="Gói được import không import tiếp gói truyền kèm")
 case("pkg-import-self", P('import "t"\n' + BASE), ["error PKG01@2:1"], desc="Gói import chính nó")
 
+# ═══════════════════════════ v4: kind / attr, feed, Host (HOST01), {tham số}, DOC02 (SPEC §17) ═══════════════════════════
+MINE = """kpi Mine "Việc của mình" {
+	formula = tasks.where(isOwner && done).count() / tasks.where(isOwner).count()
+	score = value
+}"""
+PEOPLE4 = """people:
+  - {id: cv1, name: "Chuyên viên 1", title: CV, unit: A, scope: none, kind: can_bo, attrs: {khoi: P1}}
+  - {id: cv2, name: "Chuyên viên 2", title: CV, unit: A, scope: none, kind: can_bo, attrs: {khoi: P2}}
+  - {id: cs1, name: "Cơ sở 1", title: "", unit: "", scope: none, kind: co_so_gd}
+"""
+case("v4-selector-kind-attr", P(BASE + "\n" + MINE + """
+template A "Khối P1" for kind == "can_bo" && attr("khoi") == "P1" {
+	grading = G
+	part p 100% {
+		use Mine
+	}
+}
+template B "Khối P2" for attr("khoi") == "P2" {
+	grading = G
+	part p 100% {
+		use Mine
+	}
+}
+template C "Cơ sở" for kind == "co_so_gd" {
+	grading = G
+	part p 100% {
+		use K
+	}
+}
+"""), [], data=D(T4, people=PEOPLE4), data_diags=[], scores={"org": 0.75, "cv1": 1.0, "cv2": 0.5, "cs1": 0.75},
+     desc="Chọn template theo loại (kind) và thuộc tính (attr) của người, không theo mã người")
+case("v4-attr-feed-misuse", P(G + """
+kpi K {
+	formula = tasks.where(attr("x") == "y").count() / tasks.count()
+	score = value
+}
+kpi K2 {
+	formula = feed("giai_ngan")
+	score = value
+}
+org O {
+	grading = G
+	part p 100% {
+		use K
+		use K2
+	}
+}
+template T for attr(1) == "P1" {
+	grading = G
+	part p 100% {
+		use K
+	}
+}
+"""), ["error CTX01", "error CTX01", "error TYP02"], desc="attr chỉ trong for của template, nhận chuỗi; feed chỉ làm from của measure")
+FEED = """measure kinhPhi "Kinh phí đã giải ngân" VND {
+	from = feed("giai_ngan")
+}
+kpi GN "Giải ngân" {
+	formula = kinhPhi / plan(kinhPhi)
+	score = min(value, 100%)
+}
+""" + G + """
+org O {
+	grading = G
+	part p 100% {
+		use GN
+	}
+}"""
+case("v4-feed", P(FEED), [], data=D("", """
+feeds:
+  giai_ngan: {actual: "41 VND", plan: "50 VND"}
+"""), data_diags=[], scores={"org": 0.82}, desc="Measure lấy số từ nguồn tự động feed(…) của chương trình nhúng; tên measure tuỳ ý")
+case("v4-feed-missing", P(FEED), [], data=D(""), data_diags=["error DAT02"], scores={"org": None},
+     data_refs=["DAT02 measure:kinhPhi:actual"], desc="Không có số của feed: thiếu số liệu, ref chỉ tới measure")
+case("v4-feed-bad", P("""measure a VND {
+	from = feed(1)
+}
+measure b VND {
+	from = feed("GiaiNgan")
+}
+""" + BASE), ["error TYP02@3:9", "error TYP02@6:9", "warning USE01@2:1", "warning USE01@5:1"], desc="feed nhận một tên viết thường dạng chuỗi")
+HOSTED = """measure suCo "Số sự cố" task {
+	from = input
+	every = month
+	agg = sum
+	source = "Báo cáo giám sát"
+}
+measure kinhPhi VND {
+	from = feed("giai_ngan")
+}
+kpi K {
+	formula = tasks.where(done && proof).count() / tasks.count()
+	score = value
+}
+kpi K2 {
+	formula = suCo / plan(suCo)
+	score = value
+}
+kpi K3 {
+	formula = kinhPhi / plan(kinhPhi)
+	score = value
+}
+""" + G + """
+org O {
+	grading = G
+	part p 100% {
+		use K
+		use K2
+		use K3
+	}
+}
+template T for attr("khoi") == "P1" {
+	grading = G
+	part p 100% {
+		use K
+	}
+}"""
+case("v4-host-missing", P(HOSTED), ["error HOST01@12:32", "error HOST01@2:1", "error HOST01@8:1", "error HOST01@36:16"],
+     host={"task_fields": ["done"], "periods": False, "feeds": [], "person_attrs": []},
+     desc="Chương trình nhúng không gửi proof, periods, feed giai_ngan, thuộc tính khoi: HOST01 ngay khi kiểm tra")
+case("v4-host-ok", P(HOSTED), [], host={"task_fields": ["done", "proof"], "periods": True, "feeds": ["giai_ngan"], "person_attrs": ["khoi"]},
+     desc="Chương trình nhúng gửi đủ: không chẩn đoán")
+case("v4-interp", P("""param muc "Mức trừ" = 25% in 0%..100%
+param bat "Bật" = true
+kpi K {
+	what = "Mỗi lỗi trừ {muc}."
+	note = "Tính hệ số: {bat}."
+	formula = tasks.where(done && bat).mean(max(0, 1 - muc * errors))
+	score = value
+}
+""" + G + "\n" + ORG), [], params={"muc": "30%", "bat": "false"}, what_has={"K": "Mỗi lỗi trừ 30%. Tính hệ số: không."},
+     desc="{tham số} trong what / note được thay bằng giá trị đang dùng, kể cả giá trị truyền từ ngoài")
+with open(os.path.join(os.path.dirname(__file__), "..", "packages", "nd335", "nd335.kpil"), encoding="utf-8") as _f:
+    ND335_SRC = _f.read()
+case("v4-interp-std", None, [], files={"a.kpil": 'package t\nimport "nd335"\n' + """
+template T for title == "CV" {
+	grading = nd335.XepLoai
+	part p 100% {
+		use nd335.ChatLuong
+	}
+}
+""", "b_nd335.kpil": ND335_SRC},
+     params={"nd335.mucTruMoiLoi": "30%"}, what_has={"nd335.ChatLuong": "trừ 30%"},
+     desc="Chữ của gói được import theo tham số truyền vào gói đó")
+case("v4-interp-unknown", P("""kpi K {
+	what = "Trừ {khongCo} mỗi lỗi"
+	formula = tasks.where(done).count() / tasks.count()
+	score = value
+}
+""" + G + "\n" + ORG), ["error REF01@3:9"], desc="{…} phải là tên một tham số")
+case("v4-if", P("""param tinh "Tính hệ số" = true
+kpi K {
+	formula = tasks.where(done).sum(if(tinh, weight, 1)) / tasks.sum(if(tinh, weight, 1))
+	score = value
+}
+kpi K2 {
+	formula = tasks.where(done).count() / tasks.count()
+	score = if(value > 50%, 100%, value)
+}
+""" + G + """
+org O {
+	grading = G
+	part p 100% {
+		use K
+		use K2
+	}
+}"""), [], params={"tinh": "false"}, data=D("""
+  - {code: T1, unit: A, owner: cv1, status: done, due: 2026-03-01, done: 2026-02-20, weight: 3}
+  - {code: T2, unit: A, owner: cv1, status: doing, due: 2026-09-01}
+"""), data_diags=[], items={"org/p/K": {"value": 50}, "org/p/K2": {"score": 0.5}},
+     desc="if(điều kiện, a, b): tham số tắt hệ số thì mỗi việc tính 1 (1/2 = 50%); 50% không lớn hơn 50% nên score = value")
+case("v4-if-bad", P("""kpi K {
+	formula = tasks.where(done).sum(if(1, weight, 1)) / tasks.count()
+	score = value
+}
+kpi K2 {
+	formula = if(true, tasks.count(), 1) / tasks.count()
+	score = value
+}
+""" + G + """
+org O {
+	grading = G
+	part p 100% {
+		use K
+		use K2
+	}
+}"""), ["error TYP01@3:37", "error UNI01@7:36"], desc="if: điều kiện đúng/sai; hai nhánh cùng đơn vị")
+case("v4-doc02", P("""param muc = 25% in 0%..100%
+kpi K {
+	what = "Mỗi lỗi trừ 25%."
+	note = "Đạt 90% là tốt."
+	formula = tasks.where(done).mean(max(0, 1 - muc * errors))
+	score = value
+}
+""" + G + "\n" + ORG), ["warning DOC02@4:9"], desc="what ghi cứng giá trị mặc định của tham số KPI dùng: cảnh báo, gợi ý viết {muc}")
+
 def main():
     for d in glob.glob(os.path.join(ROOT, "[0-9]*")):
         shutil.rmtree(d)
@@ -1532,8 +1728,10 @@ def main():
             exp["desc"] = c["desc"]
         if c["params"]:
             exp["params"] = c["params"]
+        if c["host"] is not None:
+            exp["host"] = c["host"]
         exp["diags"] = c["diags"]
-        for k in ("data_diags", "data_refs", "scores", "grades", "items", "parts"):
+        for k in ("data_diags", "data_refs", "scores", "grades", "items", "parts", "what_has"):
             if c[k] is not None:
                 exp[k] = c[k]
         with open(os.path.join(d, "expect.yaml"), "w") as f:

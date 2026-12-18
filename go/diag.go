@@ -264,6 +264,8 @@ var rules = []Rule{
 	{"QUA01", "Phần chấm tay (review) chiếm tỷ trọng vượt trần", Warning, "qualitative_max"},
 	{"USE01", "Khai báo nhưng không được dùng", Warning, "unused"},
 	{"DOC01", "KPI hoặc measure thiếu mô tả đo gì (what) hoặc văn bản căn cứ (basis)", Off, "require_basis"},
+	{"DOC02", "Chữ mô tả ghi cứng giá trị của một tham số", Warning, ""},
+	{"HOST01", "Bộ KPI dùng thứ mà chương trình nhúng không gửi", Error, ""},
 	{"DAT01", "Số liệu không hợp lệ", Error, ""},
 	{"DAT02", "Thiếu số liệu", Error, ""},
 	{"DAT03", "Không tính được (chia cho 0, tập việc rỗng…)", Warning, ""},

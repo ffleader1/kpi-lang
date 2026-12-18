@@ -101,13 +101,16 @@ var taskFields = map[string]Type{
 var personTaskFields = map[string]bool{"isOwner": true, "isParticipant": true, "isManaged": true}
 
 // Trường của một người (trong điều kiện for của template).
-var personFields = map[string]Type{"id": tStr, "name": tStr, "title": tStr, "unit": tStr, "scope": tStr}
+var personFields = map[string]Type{"id": tStr, "name": tStr, "title": tStr, "unit": tStr, "scope": tStr, "kind": tStr}
 
 var builtinFuncs = map[string]string{
 	"plan": "plan(m): giá trị kế hoạch của measure m", "prev": "prev(m): giá trị kỳ trước của measure m",
 	"abs": "abs(x)", "min": "min(a, b, …)", "max": "max(a, b, …)", "mean": "mean(a, b, …): trung bình cộng",
 	"clamp": "clamp(x, thấp, cao)", "tag": "tag(\"NQ57\"): việc có gắn tag này không",
 	"coalesce": "coalesce(a, b, …): giá trị đầu tiên tính được (bỏ qua giá trị thiếu số liệu)",
+	"attr":     "attr(\"khoi\"): thuộc tính của người (chỉ trong for của template)",
+	"if":       "if(điều kiện, a, b): a nếu điều kiện đúng, không thì b",
+	"feed":     "feed(\"giai_ngan\"): nguồn số liệu tự động (chỉ dùng làm from của measure)",
 }
 
 var taskMethods = map[string]string{"where": "where(điều kiện)", "count": "count()", "sum": "sum(biểu thức)",
@@ -216,6 +219,7 @@ func (c *checker) identType(x *syntax.Ident, en *env) Type {
 			if personTaskFields[n] {
 				en.person = true
 			}
+			c.pkg.noteField(n, x.Pos)
 			return t
 		}
 	}
@@ -278,7 +282,7 @@ func (c *checker) identType(x *syntax.Ident, en *env) Type {
 func contextHint(en *env) string {
 	switch en.kind {
 	case eSelector:
-		return "Trong 'for' chỉ dùng: id, name, title, unit, scope và param."
+		return "Trong 'for' chỉ dùng: id, name, title, unit, scope, kind, attr(\"…\") và param."
 	case eScore:
 		return "Trong score của kpi dùng: value, target, param."
 	case ePart:
@@ -433,8 +437,8 @@ func (c *checker) callType(x *syntax.CallExpr, en *env) Type {
 			c.err("TYP02", x.Args[0].Start(), en.subj, id.Name+"() chỉ nhận tên một measure, vd "+id.Name+"(doanhThu)")
 			return tBad
 		}
-		if !m.Input {
-			c.errh("CTX01", x.Args[0].Start(), en.subj, fmt.Sprintf("measure '%s' tính từ dữ liệu việc nên không có %s; %s() chỉ dùng cho measure nhập tay (from = input)", m.Name, map[string]string{"plan": "kế hoạch", "prev": "số kỳ trước"}[id.Name], id.Name), "")
+		if !m.Input && m.Feed == "" {
+			c.errh("CTX01", x.Args[0].Start(), en.subj, fmt.Sprintf("measure '%s' tính từ dữ liệu việc nên không có %s; %s() chỉ dùng cho measure nhập tay (from = input) hoặc lấy từ feed", m.Name, map[string]string{"plan": "kế hoạch", "prev": "số kỳ trước"}[id.Name], id.Name), "")
 			return tBad
 		}
 		m.used = true
@@ -442,6 +446,47 @@ func (c *checker) callType(x *syntax.CallExpr, en *env) Type {
 			en.person = true
 		}
 		return num(m.Unit.Dim)
+	case "if":
+		if !arity(3, 3) {
+			return tBad
+		}
+		ts, ok := args()
+		if !ok {
+			return tBad
+		}
+		if ts[0].K != TBool {
+			c.err("TYP01", x.Args[0].Start(), en.subj, fmt.Sprintf("if cần điều kiện đúng/sai ở đối số thứ nhất, nhưng là %s", ts[0]))
+			return tBad
+		}
+		for i := 1; i <= 2; i++ {
+			if ts[i].K != TNum {
+				c.err("TYP01", x.Args[i].Start(), en.subj, fmt.Sprintf("if cần số ở đối số thứ %d, nhưng là %s", i+1, ts[i]))
+				return tBad
+			}
+		}
+		if !ts[2].Dim.Equal(ts[1].Dim) {
+			c.err("UNI01", x.Args[2].Start(), en.subj, fmt.Sprintf("if: hai nhánh phải cùng đơn vị (%s và %s)", ts[1].Dim, ts[2].Dim))
+			return tBad
+		}
+		return ts[1]
+	case "feed":
+		c.errh("CTX01", id.Pos, en.subj, "feed(…) chỉ dùng làm nguồn của measure", `vd: measure kinhPhi VND { from = feed("giai_ngan") }`)
+		return tBad
+	case "attr":
+		if en.kind != eSelector {
+			c.err("CTX01", id.Pos, en.subj, "attr(…) chỉ dùng trong điều kiện for của template")
+			return tBad
+		}
+		if !arity(1, 1) {
+			return tBad
+		}
+		s, isStr := strLit(x.Args[0])
+		if !isStr || s == "" {
+			c.errh("TYP02", x.Args[0].Start(), en.subj, "attr nhận tên thuộc tính dạng chuỗi", `vd: attr("khoi") == "P1"`)
+			return tBad
+		}
+		c.pkg.noteAttr(s, id.Pos)
+		return tStr
 	case "abs":
 		if !arity(1, 1) {
 			return tBad

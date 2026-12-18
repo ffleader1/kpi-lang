@@ -1,0 +1,8 @@
+desc: 'Không có số của feed: thiếu số liệu, ref chỉ tới measure'
+diags: []
+data_diags:
+- error DAT02
+data_refs:
+- DAT02 measure:kinhPhi:actual
+scores:
+  org: null

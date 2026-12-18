@@ -79,6 +79,7 @@ type IRMeasure struct {
 	What     string    `yaml:"what,omitempty" json:"what,omitempty"`
 	Note     string    `yaml:"note,omitempty" json:"note,omitempty"`
 	Basis    []IRBasis `yaml:"basis,omitempty" json:"basis,omitempty"`
+	Feed     string    `yaml:"feed,omitempty" json:"feed,omitempty"` // v4: from = feed("…")
 }
 
 type IRKPI struct {
@@ -283,8 +284,8 @@ func BuildIR(pkg *Package) *IR {
 		ir.Params = append(ir.Params, x)
 	}
 	for _, m := range pkg.Measures {
-		x := IRMeasure{m.Name, m.Title, irUnit(m.Unit), m.Input, exprIR(m.From, pkg.Units), m.Every, m.Source, m.Evidence, m.Scope, "", m.What, m.Note, basisIR(m.Meta)}
-		if m.Input {
+		x := IRMeasure{m.Name, m.Title, irUnit(m.Unit), m.Input, exprIR(m.From, pkg.Units), m.Every, m.Source, m.Evidence, m.Scope, "", m.What, m.Note, basisIR(m.Meta), m.Feed}
+		if m.Input || m.Feed != "" {
 			x.Agg = m.Agg
 		}
 		ir.Measures = append(ir.Measures, x)

@@ -146,6 +146,12 @@ pub struct Person {
     pub scope: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub manager: String,
+    /// v4 (§17.4): loại đối tượng (vd can_bo, co_so_gd), cho điều kiện for
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub kind: String,
+    /// v4: thuộc tính tự do (vd khoi: P1), đọc bằng attr("khoi") trong điều kiện for
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub attrs: BTreeMap<String, String>,
 }
 
 /// Một việc (từ hệ thống theo dõi công việc).
@@ -192,6 +198,8 @@ pub struct Data {
     pub person_measures: BTreeMap<String, BTreeMap<String, Option<MValue>>>,
     pub reviews: BTreeMap<String, BTreeMap<String, BTreeMap<String, Q>>>,
     pub targets: BTreeMap<String, BTreeMap<String, Q>>,
+    /// v4: nguồn số liệu tự động (from = feed("…"))
+    pub feeds: BTreeMap<String, Option<MValue>>,
     pub file: String,
 }
 
@@ -388,6 +396,8 @@ impl Dec {
                 "unit" => p.unit = self.d.string(v),
                 "scope" => p.scope = self.d.string(v),
                 "manager" => p.manager = self.d.string(v),
+                "kind" => p.kind = self.d.string(v),
+                "attrs" => p.attrs = self.string_map(v),
                 _ => self.d.unknown_field(line, k, "kpil.Person"),
             }
         }
@@ -437,6 +447,7 @@ impl Dec {
                     d.tasks = items.into_iter().map(|x| self.task(x)).collect();
                 }
                 "measures" => d.measures = self.mvalues(v),
+                "feeds" => d.feeds = self.mvalues(v),
                 "person_measures" => {
                     for (pk, pv, _) in self.d.map(v, "map[string]map[string]*kpil.MValue") {
                         let m = self.mvalues(pv);

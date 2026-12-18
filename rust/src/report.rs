@@ -275,6 +275,14 @@ impl<'a> Evaluator<'a> {
                     "",
                     measure(name, "", "unknown"),
                 ),
+                Some(m) if !m.feed.is_empty() => self.d.add_ref(
+                    "DAT05",
+                    fp.clone(),
+                    "measures",
+                    &format!("measure '{}' lấy số từ feed({}), số nhập tay bị bỏ qua", name, crate::gofmt::quote(&m.feed)),
+                    "",
+                    measure(name, &m.title, "computed"),
+                ),
                 Some(m) if !m.input => self.d.add_ref(
                     "DAT05",
                     fp.clone(),

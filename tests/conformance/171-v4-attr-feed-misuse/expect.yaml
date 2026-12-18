@@ -1,0 +1,5 @@
+desc: attr chỉ trong for của template, nhận chuỗi; feed chỉ làm from của measure
+diags:
+- error CTX01
+- error CTX01
+- error TYP02

@@ -128,6 +128,9 @@ pub struct IrMeasure {
     pub note: String,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub basis: Vec<IrBasis>,
+    /// v4: from = feed("…")
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub feed: String,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -458,10 +461,11 @@ pub fn build_ir(pkg: &Package) -> Ir {
             source: m.source.clone(),
             evidence: m.evidence.clone(),
             scope: m.scope.clone(),
-            agg: if m.input { m.agg.clone() } else { String::new() },
+            agg: if m.input || !m.feed.is_empty() { m.agg.clone() } else { String::new() },
             what: m.meta.what.clone(),
             note: m.meta.note.clone(),
             basis: basis_ir(&m.meta),
+            feed: m.feed.clone(),
         });
     }
     for k in &pkg.kpis {

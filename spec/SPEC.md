@@ -1,4 +1,9 @@
-# Đặc tả ngôn ngữ KPIL — phiên bản 3
+# Đặc tả ngôn ngữ KPIL — phiên bản 4
+
+> **Mới ở phiên bản 4** (18/12/2026), §17: hợp đồng với chương trình nhúng (`Host`, `HOST01`); chữ mô
+> tả theo tham số `{ten}` trong `what` / `note` (`DOC02`); nguồn số liệu tự động `from = feed("…")`;
+> loại và thuộc tính của người (`kind`, `attr("…")`) trong điều kiện `for`; hàm `if(c, a, b)`; tham số
+> `nd335.tinhHeSo`. Bộ KPI và số liệu viết cho phiên bản 2, 3 vẫn đọc và chấm như cũ.
 
 > **Mới ở phiên bản 3** (13/12/2026): văn bản căn cứ `doc` và mô tả cho người đọc `what` / `basis` /
 > `note` trên kpi, measure, part, param (§6.10), luật `DOC01` (policy `require_basis`); chỉ báo theo
@@ -40,6 +45,7 @@ Ví dụ ✅ là viết đúng, ❌ là viết sai kèm mã lỗi trình kiểm 
 14. [Gói nd335](#14-gói-nd335)
 15. [Kiểm thử tuân thủ cho bản cài đặt khác](#15-kiểm-thử-tuân-thủ-cho-bản-cài-đặt-khác)
 16. [Sổ tay viết KPIL (cho người và LLM)](#16-sổ-tay-viết-kpil-cho-người-và-llm)
+17. [Phiên bản 4: hợp đồng với chương trình nhúng](#17-phiên-bản-4-hợp-đồng-với-chương-trình-nhúng)
 
 ---
 
@@ -997,6 +1003,8 @@ thêm**, không phải đầu dòng sau.
 | `QUA01` | warning | `qualitative_max` | Phần chấm tay (review) chiếm tỷ trọng vượt trần |
 | `USE01` | warning | `unused` | Khai báo nhưng không được dùng |
 | `DOC01` | off | `require_basis` | KPI hoặc measure thiếu mô tả đo gì (what) hoặc văn bản căn cứ (basis) |
+| `DOC02` | warning | — | Chữ mô tả ghi cứng giá trị của một tham số |
+| `HOST01` | error | — | Bộ KPI dùng thứ mà chương trình nhúng không gửi |
 | `DAT01` | error | — | Số liệu không hợp lệ |
 | `DAT02` | error | — | Thiếu số liệu |
 | `DAT03` | warning | — | Không tính được (chia cho 0, tập việc rỗng…) |
@@ -1068,9 +1076,10 @@ Gói này là **nội dung** viết bằng KPIL, không phải một phần củ
 |---|---|
 | `param mucTruMoiLoi` | Mức trừ điểm chất lượng mỗi lỗi lớn của một sản phẩm, mặc định 25%, trong 0%..100% |
 | `param mucTruMoiLanCham` | Mức trừ điểm tiến độ mỗi lần chậm không lý do khách quan, mặc định 25% |
+| `param tinhHeSo` | (v4) Có/không tính hệ số quy đổi (`weight`) ở Số lượng (a); mặc định có. Bộ KPI năm chưa dùng hệ số đặt `nd335.tinhHeSo=false` |
 | `grading XepLoai` | ≥ 90% Hoàn thành xuất sắc · ≥ 70% Hoàn thành tốt · ≥ 50% Hoàn thành · < 50% Không hoàn thành; `limit` xuất sắc ≤ 20% số hoàn thành tốt |
 | `scale Muc5` | 5 mức: 0–65%, 70–80%, 85–95%, 100–110% (target), 115–120%; step 5% |
-| `kpi SoLuong` (a) | Sản phẩm (quy đổi) đã xong / được giao, của người thực hiện chính; tối đa 100% |
+| `kpi SoLuong` (a) | Sản phẩm (quy đổi theo `if(tinhHeSo, weight, 1)`) đã xong / được giao, của người thực hiện chính; tối đa 100% |
 | `kpi ChatLuong` (b) | Trung bình trên sản phẩm đã xong của max(0, 1 − mucTruMoiLoi × số lỗi) |
 | `kpi TienDo` (c) | Trung bình trên sản phẩm đã xong của max(0, 1 − mucTruMoiLanCham × số lần chậm) |
 | `kpi LinhVucPhuTrach` (d) | Việc trong phạm vi quản lý xong đúng hạn / việc trong phạm vi quản lý |
@@ -1184,3 +1193,65 @@ part caNhan "Sản phẩm của bản thân" 100% - tyLeKetQuaCuc {
 param tuDanhGia = 30% in 0%..50%
 review = { self: tuDanhGia, manager: 100% - tuDanhGia }
 ```
+
+
+---
+
+## 17. Phiên bản 4: hợp đồng với chương trình nhúng
+
+Bộ KPI và chương trình nhúng (dashboard) gặp nhau ở tệp số liệu. v4 làm hợp đồng đó **tường minh**:
+bộ KPI không nhắc tới tên người, tên measure "đặc biệt" hay quy ước ngầm; chương trình nhúng khai báo
+nó gửi được gì, và trình kiểm tra báo ngay khi hai bên không khớp.
+
+### 17.1 `Host` và `HOST01`
+
+Chương trình nhúng truyền khi kiểm tra (`Options.Host` / `Options::host`; CLI không truyền = không
+kiểm tra):
+
+| Khóa | Ý nghĩa |
+|---|---|
+| `task_fields` | Trường của việc chương trình thật sự điền (tên như §7.5: `done`, `proof`, `weight`…) |
+| `periods` | Có gửi số nhập tay theo từng kỳ con (`periods`, §11) không |
+| `feeds` | Tên các nguồn số liệu tự động gửi trong `feeds:` |
+| `person_attrs` | Tên các thuộc tính người gửi trong `people[].attrs` |
+
+`HOST01` (lỗi), mỗi thứ một lần, ở chỗ dùng đầu tiên, tính cả gói được import: trường việc không
+có trong `task_fields`; measure có `agg` khác `last` mà `periods` sai; `feed("x")` không có trong
+`feeds`; `attr("k")` không có trong `person_attrs`. Chỉ kiểm tra khi không còn lỗi khác.
+
+### 17.2 `{tham số}` trong `what` / `note` và `DOC02`
+
+Trong `what`, `note` (kpi, measure, part, param), `{ten}` hoặc `{goi.ten}` được thay bằng giá trị
+đang dùng của tham số (kể cả giá trị truyền từ ngoài, §9): số viết như giá trị (`25%`, `2 day`), tham
+số có/không là `có` / `không`. IR và báo cáo ghi chữ đã thay. `{x}` không phải tham số: `REF01`.
+
+`DOC02` (cảnh báo): `what` / `note` của một KPI chứa đúng giá trị mặc định (như viết trong tệp) của
+một tham số mà `formula` hoặc `score` của KPI đó dùng, đứng riêng (không dính chữ số). Đổi tham số thì
+chữ sai; gợi ý viết `{ten}`.
+
+### 17.3 `from = feed("ten")`
+
+Measure lấy số từ nguồn tự động chương trình nhúng gửi trong khóa `feeds:` của tệp số liệu (cùng dạng
+measure nhập tay: `actual`, `plan`, `prev`, `evidence`, `periods`). Tên viết thường `[a-z][a-z0-9_]*`,
+dạng chuỗi (`TYP02` nếu sai). Tên measure tuỳ ý. `plan(m)`, `prev(m)`, `agg` dùng được như measure nhập
+tay; không cần `source`, `every`. `feed(…)` ở chỗ khác: `CTX01`. Thiếu số: `DAT02` (`ref` chỉ tới
+measure); số ghi trong `measures:` cho measure lấy từ feed: `DAT05` (bỏ qua). IR: `measures[].feed`.
+
+### 17.4 `kind`, `attrs`, `attr("…")`
+
+Người trong tệp số liệu có thêm `kind` (chuỗi, vd `can_bo`, `co_so_gd`) và `attrs` (map chuỗi → chuỗi,
+vd `{khoi: P1}`). Trong điều kiện `for` của template: tên `kind`, hàm `attr("khoi")` (thuộc tính
+không có = `""`). `attr` ngoài `for`: `CTX01`; đối số không phải chuỗi: `TYP02`. Chọn người theo loại,
+thuộc tính thay cho `id == "…"` (quy tắc vàng 11, §16.1): đổi người phụ trách thì sửa dữ liệu, không
+sửa bộ KPI.
+
+```kpil
+template PCT1 "Phó Cục trưởng khối P1" for title == "pho_cuc_truong" && attr("khoi") == "P1" { … }
+template CoSo "Cơ sở giáo dục" for kind == "co_so_gd" { … }
+```
+
+### 17.5 `if(c, a, b)`
+
+`a` nếu điều kiện đúng/sai `c` đúng, không thì `b`; chỉ tính nhánh được chọn. `c` phải đúng/sai
+(`TYP01`), `a`, `b` là số cùng đơn vị (`TYP01`, `UNI01`). Dùng được ở mọi ngữ cảnh biểu thức, vd
+`tasks.where(done).sum(if(tinhHeSo, weight, 1))`. Bằng lời: `(a nếu c, không thì b)`.

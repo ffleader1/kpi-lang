@@ -269,6 +269,7 @@ impl<'a> Evaluator<'a> {
                     "title" => Some(&p.title),
                     "unit" => Some(&p.unit),
                     "scope" => Some(&p.scope),
+                    "kind" => Some(&p.kind),
                     _ => None,
                 };
                 if let Some(v) = v {
@@ -439,6 +440,15 @@ impl<'a> Evaluator<'a> {
                 let has = c.row.map(|r| r.tags.iter().any(|t| t == v.s())).unwrap_or(false);
                 return Ok(V::Bool(has));
             }
+            "attr" => {
+                let v = self.eval(&n.args[0], c)?;
+                let s = c.sub.person.and_then(|p| p.attrs.get(v.s())).cloned().unwrap_or_default();
+                return Ok(V::Str(s));
+            }
+            "if" => {
+                let cv = self.eval(&n.args[0], c)?;
+                return if cv.b() { self.eval(&n.args[1], c) } else { self.eval(&n.args[2], c) };
+            }
             "coalesce" => {
                 for (i, a) in n.args.iter().enumerate() {
                     match self.eval(a, c) {
@@ -538,14 +548,17 @@ impl<'a> Evaluator<'a> {
             self.memo_m.insert(key, memo.clone());
             return memo.err.map_or(Ok(memo.v), Err);
         }
-        let (mv, where_) = if m.scope == "person" {
+        let (mv, where_, key) = if !m.feed.is_empty() {
+            // v4: số do chương trình nhúng gửi trong feeds (§17.3)
+            (self.data.feeds.get(&m.feed).and_then(|x| x.as_ref()), "feeds".to_string(), m.feed.clone())
+        } else if m.scope == "person" {
             let Some(p) = s.person else {
                 return Err(undef("DAT03", format!("measure '{}' là số của từng người, không có cho tổ chức", m.name), m.pos.clone()));
             };
             let mv = self.data.person_measures.get(&p.id).and_then(|x| x.get(&m.name)).and_then(|x| x.as_ref());
-            (mv, format!("person_measures.{}", p.id))
+            (mv, format!("person_measures.{}", p.id), m.name.clone())
         } else {
-            (self.data.measures.get(&m.name).and_then(|x| x.as_ref()), "measures".to_string())
+            (self.data.measures.get(&m.name).and_then(|x| x.as_ref()), "measures".to_string(), m.name.clone())
         };
         let lbl = match field {
             "actual" => "thực tế",
@@ -553,14 +566,14 @@ impl<'a> Evaluator<'a> {
             _ => "kỳ trước",
         };
         let Some(mv) = mv else {
-            return Err(undef("DAT02", format!("thiếu số liệu {} của measure '{}' ({}.{})", lbl, m.name, where_, m.name), m.pos.clone())
+            return Err(undef("DAT02", format!("thiếu số liệu {} của measure '{}' ({}.{})", lbl, m.name, where_, key), m.pos.clone())
                 .with(measure_ref(m, field)));
         };
         if !mv.periods.is_empty() && field != "prev" {
-            return self.measure_periods(m, mv, field, &where_, lbl);
+            return self.measure_periods(m, mv, field, &where_, &key, lbl);
         }
         if m.evidence == "required" && mv.evidence.is_empty() {
-            let key = format!("{}.{}", where_, m.name);
+            let key = format!("{}.{}", where_, key);
             return Err(undef(
                 "DAT04",
                 format!("measure '{}' bắt buộc có minh chứng nhưng {} chưa có evidence", m.name, key),
@@ -576,7 +589,7 @@ impl<'a> Evaluator<'a> {
         let Some(q) = q else {
             return Err(undef(
                 "DAT02",
-                format!("thiếu số liệu {} của measure '{}' ({}.{}.{})", lbl, m.name, where_, m.name, field),
+                format!("thiếu số liệu {} của measure '{}' ({}.{}.{})", lbl, m.name, where_, key, field),
                 self.data.pos(mv.line),
             )
             .with(measure_ref(m, field)));
@@ -590,7 +603,7 @@ impl<'a> Evaluator<'a> {
     /// Số của measure nhập tay ghi theo từng kỳ con (periods), gộp theo agg: last = kỳ cuối danh sách,
     /// sum = cộng, mean = trung bình, min/max. Kỳ thiếu số của field thì bỏ qua; measure
     /// evidence = required thì mọi kỳ được dùng phải có minh chứng.
-    fn measure_periods(&mut self, m: &Measure, mv: &MValue, field: &str, where_: &str, lbl: &str) -> Result<f64, Undef> {
+    fn measure_periods(&mut self, m: &Measure, mv: &MValue, field: &str, where_: &str, key: &str, lbl: &str) -> Result<f64, Undef> {
         let mut used: Vec<&PeriodValue> =
             mv.periods.iter().filter(|pv| if field == "plan" { pv.plan.is_some() } else { pv.actual.is_some() }).collect();
         if m.agg == "last" && used.len() > 1 {
@@ -604,7 +617,7 @@ impl<'a> Evaluator<'a> {
                     "DAT04",
                     format!(
                         "measure '{}' bắt buộc có minh chứng nhưng kỳ {} ({}.{}.periods) chưa có evidence",
-                        m.name, pv.period, where_, m.name
+                        m.name, pv.period, where_, key
                     ),
                     self.data.pos(pv.line),
                 )
@@ -619,7 +632,7 @@ impl<'a> Evaluator<'a> {
         if xs.is_empty() {
             return Err(undef(
                 "DAT02",
-                format!("thiếu số liệu {} của measure '{}' ({}.{}.periods)", lbl, m.name, where_, m.name),
+                format!("thiếu số liệu {} của measure '{}' ({}.{}.periods)", lbl, m.name, where_, key),
                 self.data.pos(mv.line),
             )
             .with(measure_ref(m, field)));

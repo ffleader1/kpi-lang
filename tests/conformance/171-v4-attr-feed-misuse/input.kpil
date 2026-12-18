@@ -1,0 +1,27 @@
+package t
+grading G {
+	"Tốt" >= 80%
+	"Đạt" >= 50%
+	"Kém" < 50%
+}
+kpi K {
+	formula = tasks.where(attr("x") == "y").count() / tasks.count()
+	score = value
+}
+kpi K2 {
+	formula = feed("giai_ngan")
+	score = value
+}
+org O {
+	grading = G
+	part p 100% {
+		use K
+		use K2
+	}
+}
+template T for attr(1) == "P1" {
+	grading = G
+	part p 100% {
+		use K
+	}
+}

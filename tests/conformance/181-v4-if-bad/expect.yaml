@@ -1,0 +1,4 @@
+desc: 'if: điều kiện đúng/sai; hai nhánh cùng đơn vị'
+diags:
+- error TYP01@3:37
+- error UNI01@7:36

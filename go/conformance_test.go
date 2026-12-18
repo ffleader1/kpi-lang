@@ -26,6 +26,8 @@ type expectFile struct {
 	Grades    map[string]string             `yaml:"grades"`
 	Items     map[string]map[string]float64 `yaml:"items"`
 	Parts     map[string]*float64           `yaml:"parts"`
+	Host      *Host                         `yaml:"host"`     // v4: Options.Host
+	WhatHas   map[string]string             `yaml:"what_has"` // v4: tên → đoạn phải có trong what + " " + note
 }
 
 type diagSpec struct {
@@ -127,6 +129,27 @@ func matchRefs(want []string, got []Diagnostic) []string {
 	return problems
 }
 
+// metaText: what + " " + note của khai báo tên `name` ("K" hoặc "nd335.ChatLuong").
+func metaText(pkg *Package, name string) string {
+	p, n := pkg, name
+	if alias, rest, ok := strings.Cut(name, "."); ok {
+		p, n = pkg.Imports[alias], rest
+		if p == nil {
+			return ""
+		}
+	}
+	var m Meta
+	switch x := p.names[n].(type) {
+	case *KPI:
+		return x.What + " " + x.Note // trường IR đọc
+	case *Measure:
+		m = x.Meta
+	case *Param:
+		m = x.Meta
+	}
+	return m.What + " " + m.Note
+}
+
 func near(a, b float64) bool { return math.Abs(a-b) < 1e-6 }
 
 func fmtp(p *float64) string {
@@ -170,9 +193,14 @@ func TestConformance(t *testing.T) {
 			for k, v := range exp.Params {
 				params[k] = v
 			}
-			pkg, d := CompileFiles(files, Options{Params: params})
+			pkg, d := CompileFiles(files, Options{Params: params, Host: exp.Host})
 			if p := matchDiags(exp.Diags, d.List); len(p) > 0 {
 				t.Errorf("%s\nchẩn đoán khi kiểm tra không khớp:\n  %s", exp.Desc, strings.Join(p, "\n  "))
+			}
+			for _, name := range sortedKeys(exp.WhatHas) {
+				if got := metaText(pkg, name); !strings.Contains(got, exp.WhatHas[name]) {
+					t.Errorf("%s\nwhat/note của %s là %q, cần có %q", exp.Desc, name, got, exp.WhatHas[name])
+				}
 			}
 			if data == nil {
 				return
