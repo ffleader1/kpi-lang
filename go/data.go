@@ -129,6 +129,7 @@ type Task struct {
 // Data là toàn bộ số liệu của một kỳ đánh giá.
 type Data struct {
 	Version        int                                `yaml:"kpil_data"`
+	TasksChosen    bool                               `yaml:"tasks_chosen"` // v5: chương trình nhúng đã chọn việc của kỳ, không lọc lại (§11.3)
 	Period         Period                             `yaml:"period"`
 	AsOf           *Date                              `yaml:"as_of"`
 	Params         map[string]string                  `yaml:"params"`
@@ -171,6 +172,9 @@ func (d *Data) pos(line int) syntax.Pos { return syntax.Pos{File: d.File, Line: 
 
 // tasksInPeriod: việc thuộc kỳ — hạn trong kỳ, hoặc xong trong kỳ, hoặc còn mở mà đã quá hạn từ trước.
 func (d *Data) tasksInPeriod() []*Task {
+	if d.TasksChosen {
+		return d.Tasks
+	}
 	from, to := d.Period.From.Time, d.Period.To.Time
 	in := func(t *Date) bool { return t != nil && !t.Before(from) && !t.After(to) }
 	var out []*Task

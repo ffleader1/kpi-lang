@@ -198,6 +198,9 @@ pub(crate) fn interpolate(pkg: &mut Package) {
         interp_meta(&mut x.meta, &snapshot);
         x.note = x.meta.note.clone(); // KPI có trường note riêng (bản sao của meta.note), IR đọc trường này
     }
+    for x in pkg.subjects.iter_mut() {
+        interp_meta(&mut x.meta, &snapshot);
+    }
     for ev in pkg.templates.iter_mut().chain(pkg.org.iter_mut()) {
         for pt in ev.parts.iter_mut() {
             interp_meta(&mut pt.meta, &snapshot);

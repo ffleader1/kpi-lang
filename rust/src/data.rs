@@ -188,6 +188,8 @@ pub struct Task {
 #[derive(Clone, Debug, Default)]
 pub struct Data {
     pub version: i64,
+    /// v5: chương trình nhúng đã chọn việc của kỳ, không lọc lại (§11.3)
+    pub tasks_chosen: bool,
     pub period: Period,
     pub as_of: Option<Date>,
     pub params: BTreeMap<String, String>,
@@ -435,6 +437,7 @@ impl Dec {
         for (k, v, line) in self.d.map(n, "kpil.Data") {
             match k {
                 "kpil_data" => d.version = self.d.int(v).unwrap_or(0),
+                "tasks_chosen" => d.tasks_chosen = self.d.bool(v).unwrap_or(false),
                 "period" => d.period = self.period(v),
                 "as_of" => d.as_of = self.opt_date(v),
                 "params" => d.params = self.string_map(v),
@@ -483,6 +486,9 @@ impl Data {
 
     /// Việc thuộc kỳ: hạn trong kỳ, hoặc xong trong kỳ, hoặc còn mở mà đã quá hạn từ trước.
     pub fn tasks_in_period(&self) -> Vec<&Task> {
+        if self.tasks_chosen {
+            return self.tasks.iter().collect();
+        }
         let (from, to) = (self.period.from.unwrap(), self.period.to.unwrap());
         let inp = |t: &Option<Date>| matches!(t, Some(d) if *d >= from && *d <= to);
         self.tasks

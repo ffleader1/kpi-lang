@@ -1,4 +1,8 @@
-# Đặc tả ngôn ngữ KPIL — phiên bản 4
+# Đặc tả ngôn ngữ KPIL — phiên bản 5
+
+> **Mới ở phiên bản 5** (19/12/2026), §18: loại đối tượng được chấm `subject` (tên, mô tả, bản đồ) để
+> chương trình nhúng trình bày theo từng loại; tên đọc của đơn vị `unit tyDong "tỷ đồng" = …`; số liệu
+> có `tasks_chosen` khi chương trình nhúng đã tự chọn việc của kỳ. Bộ KPI và số liệu cũ vẫn chạy như cũ.
 
 > **Mới ở phiên bản 4** (18/12/2026), §17: hợp đồng với chương trình nhúng (`Host`, `HOST01`); chữ mô
 > tả theo tham số `{ten}` trong `what` / `note` (`DOC02`); nguồn số liệu tự động `from = feed("…")`;
@@ -46,6 +50,7 @@ Ví dụ ✅ là viết đúng, ❌ là viết sai kèm mã lỗi trình kiểm 
 15. [Kiểm thử tuân thủ cho bản cài đặt khác](#15-kiểm-thử-tuân-thủ-cho-bản-cài-đặt-khác)
 16. [Sổ tay viết KPIL (cho người và LLM)](#16-sổ-tay-viết-kpil-cho-người-và-llm)
 17. [Phiên bản 4: hợp đồng với chương trình nhúng](#17-phiên-bản-4-hợp-đồng-với-chương-trình-nhúng)
+18. [Phiên bản 5: loại đối tượng, tên đơn vị, việc đã chọn](#18-phiên-bản-5-loại-đối-tượng-tên-đơn-vị-việc-đã-chọn)
 
 ---
 
@@ -151,7 +156,7 @@ Phân biệt hoa thường. ✅ `tyLeXong`, `doanhThu_2026`, `tỷLệ` (đượ
 ### 3.3 Từ khóa
 
 - **Từ khóa cứng** (không bao giờ làm tên): `package import for in true false`.
-- **Từ khóa mềm**: `unit param measure kpi scale grading org template part use policy doc`.
+- **Từ khóa mềm**: `unit param measure kpi scale grading org template part use policy doc subject`.
   Ở **đầu một dòng** (cấp tệp hoặc trong khối), một từ khóa mềm là từ khóa **trừ khi** ngay sau nó
   là `=` hoặc `:`; khi đó nó là tên thuộc tính. Ở mọi chỗ khác nó là tên bình thường.
   ```kpil
@@ -228,10 +233,10 @@ PackageClause = "package" ident .
 ImportDecl  = "import" [ ident ] string .
 
 TopDecl     = UnitDecl | ParamDecl | PolicyDecl | ScaleDecl | GradingDecl
-            | MeasureDecl | KpiDecl | OrgDecl | TemplateDecl | DocDecl .
+            | MeasureDecl | KpiDecl | OrgDecl | TemplateDecl | DocDecl | SubjectDecl .
 
 UnitDecl    = "unit" UnitItem { "," UnitItem } .
-UnitItem    = ident [ "=" Expr ] .                       (* có "=" là bí danh *)
+UnitItem    = ident [ title ] [ "=" Expr ] .             (* có "=" là bí danh; title: tên đọc, v5 *)
 
 ParamDecl   = "param" ident [ title ] "=" AddExpr [ "in" AddExpr ".." AddExpr ] [ Block ] .   (* Block: what, basis, note *)
 
@@ -244,6 +249,7 @@ OrgDecl     = "org" ident [ title ] Block .
 TemplateDecl= "template" ident [ title ] "for" Expr Block .
 PartDecl    = "part" ident [ title ] AddExpr Block .     (* chỉ trong org/template *)
 DocDecl     = "doc" ident [ title ] [ Block ] .          (* văn bản căn cứ; thân tùy chọn *)
+SubjectDecl = "subject" ident [ title ] [ Block ] .      (* loại đối tượng, §18.1; thân tùy chọn *)
 
 Block       = "{" { Item ";" } "}" .
 Item        = Setting | UseStmt | LevelStmt | GradeStmt | LimitStmt | KpiDecl | PartDecl .
@@ -873,6 +879,9 @@ vai trò `manager`). Trùng id là `DAT01`.
 Một việc thuộc kỳ nếu: hạn nằm trong kỳ, **hoặc** ngày xong nằm trong kỳ, **hoặc** còn mở mà hạn
 trước kỳ (nợ đọng từ kỳ trước).
 
+(v5) Số liệu ghi `tasks_chosen: true` thì **mọi** việc trong tệp thuộc kỳ, không lọc lại: chương trình
+nhúng đã tự chọn (§18.3).
+
 ### 11.4 Kiểm tra số liệu
 
 Số liệu nhắc tới thứ không có trong bộ KPI (measure lạ, người lạ, measure tự tính mà lại nhập tay)
@@ -1255,3 +1264,44 @@ template CoSo "Cơ sở giáo dục" for kind == "co_so_gd" { … }
 `a` nếu điều kiện đúng/sai `c` đúng, không thì `b`; chỉ tính nhánh được chọn. `c` phải đúng/sai
 (`TYP01`), `a`, `b` là số cùng đơn vị (`TYP01`, `UNI01`). Dùng được ở mọi ngữ cảnh biểu thức, vd
 `tasks.where(done).sum(if(tinhHeSo, weight, 1))`. Bằng lời: `(a nếu c, không thì b)`.
+
+---
+
+## 18. Phiên bản 5: loại đối tượng, tên đơn vị, việc đã chọn
+
+### 18.1 `subject` — loại đối tượng được chấm
+
+Một bộ KPI chấm nhiều loại đối tượng: tổ chức, lãnh đạo, cán bộ, trường, vùng… `subject` đặt tên và
+mô tả từng loại để chương trình nhúng trình bày (dashboard: mỗi loại một tab). **Không ảnh hưởng điểm.**
+
+```kpil
+subject truong "Trường" {
+	what = "41 cơ sở giáo dục đại học trực thuộc Bộ, chấm theo công bố quốc tế và nhiệm vụ Bộ giao."
+	kind = "co_so_gd"     // people[].kind của loại này trong tệp số liệu
+	map  = "vietnam"      // (tuỳ chọn) tên bản đồ chương trình nhúng giữ
+}
+
+template CoSoGD "Cơ sở giáo dục" for kind == "co_so_gd" {
+	subject = truong
+	…
+}
+```
+
+- Thuộc tính: `what`, `note` (chuỗi, có `{tham số}` §17.2), `kind`, `map` (chuỗi chữ thường, số, `_`,
+  `-`, bắt đầu bằng chữ; sai: `TYP02`). Thân tuỳ chọn.
+- `subject = ten` ghi trong `org` hoặc `template` (tuỳ chọn). Nhiều template cùng một subject là cùng
+  một nhóm. Tên không phải subject: `REF01`. Subject không nơi nào dùng: `USE01`.
+- `kind` chỉ báo cho chương trình nhúng cần gửi danh sách nào; chọn người vẫn do điều kiện `for`.
+- `map` không phải đường dẫn tệp: chương trình nhúng không có bản đồ tên đó thì không hiện bản đồ.
+- IR: `subjects: [{name, title, what, note, kind, map}]` theo thứ tự khai báo; `org.subject`,
+  `templates[].subject`. Bộ không khai `subject` thì không có các khóa này.
+
+### 18.2 Tên đọc của đơn vị
+
+`unit tyDong "tỷ đồng" = 1000000000 VND`, `unit truong "trường", nguoi "người"`. Chuỗi sau tên là chữ
+hiện cho người đọc. Công thức, số liệu và báo cáo vẫn dùng tên (`tyDong`). IR: `units[].title`.
+
+### 18.3 `tasks_chosen`
+
+Khóa cấp tệp của số liệu. `true`: chương trình nhúng đã chọn đúng các việc của kỳ, KPIL không áp luật
+§11.3. Dùng khi một việc được chuyển kỳ, hoặc hạn đã dời ra ngoài kỳ nhưng việc vẫn tính cho kỳ này.

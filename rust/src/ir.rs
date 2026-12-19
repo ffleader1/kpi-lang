@@ -44,6 +44,9 @@ pub struct Ir {
     pub templates: Vec<IrEval>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub docs: Vec<IrDoc>,
+    /// v5: loại đối tượng được chấm, theo thứ tự khai báo
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub subjects: Vec<IrSubject>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub std: BTreeMap<String, Ir>,
 }
@@ -60,6 +63,22 @@ pub struct IrDoc {
     pub url: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub note: String,
+}
+
+/// Một loại đối tượng được chấm (v5).
+#[derive(Clone, Debug, Serialize)]
+pub struct IrSubject {
+    pub name: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub title: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub what: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub note: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub kind: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub map: String,
 }
 
 /// Một căn cứ: tên doc và vị trí trong văn bản.
@@ -79,6 +98,9 @@ pub struct IrUnit {
     pub name: String,
     pub dim: BTreeMap<String, i64>,
     pub scale: f64,
+    /// v5: tên đọc (chỉ trong danh sách units)
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub title: String,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -230,6 +252,9 @@ pub struct IrEval {
     pub parts: Vec<IrPart>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub watch: Vec<String>,
+    /// v5
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub subject: String,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -271,7 +296,7 @@ fn unit_scale(u: &Unit) -> f64 {
 }
 
 fn ir_unit(u: &Unit) -> IrUnit {
-    IrUnit { name: u.to_string(), dim: u.dim.map().clone(), scale: unit_scale(u) }
+    IrUnit { name: u.to_string(), dim: u.dim.map().clone(), scale: unit_scale(u), title: String::new() }
 }
 
 /// Mảng của Go: slice rỗng (nil) ra `null` trong JSON.
@@ -376,6 +401,7 @@ fn eval_ir(ev: &Eval, pkg: &Package) -> IrEval {
         capped_by: ev.capped_by.clone(),
         parts: Vec::new(),
         watch: Vec::new(),
+        subject: ev.subject.clone(),
     };
     if let Some(gr) = &ev.grading {
         let g = pkg.grading(gr);
@@ -431,10 +457,13 @@ pub fn build_ir(pkg: &Package) -> Ir {
         org: None,
         templates: Vec::new(),
         docs: Vec::new(),
+        subjects: Vec::new(),
         std: BTreeMap::new(),
     };
     for (name, u) in pkg.units.custom() {
-        ir.units.push(ir_unit(&Unit::new(u.dim.clone(), u.scale, name)));
+        let mut x = ir_unit(&Unit::new(u.dim.clone(), u.scale, name));
+        x.title = pkg.unit_titles.get(name).cloned().unwrap_or_default();
+        ir.units.push(x);
     }
     for p in &pkg.params {
         ir.params.push(IrParam {
@@ -499,6 +528,16 @@ pub fn build_ir(pkg: &Package) -> Ir {
             number: d.number.clone(),
             url: d.url.clone(),
             note: d.note.clone(),
+        });
+    }
+    for st in &pkg.subjects {
+        ir.subjects.push(IrSubject {
+            name: st.name.clone(),
+            title: st.title.clone(),
+            what: st.meta.what.clone(),
+            note: st.meta.note.clone(),
+            kind: st.kind.clone(),
+            map: st.map.clone(),
         });
     }
     for (alias, p) in &pkg.imports {

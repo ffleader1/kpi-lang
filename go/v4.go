@@ -87,6 +87,9 @@ func orNone(xs []string) string {
 
 // ───────────────────────── chữ mô tả theo tham số ─────────────────────────
 
+// v5: giá trị kind / map của subject.
+var reSubjectKey = regexp.MustCompile(`^[a-z][a-z0-9_-]*$`)
+
 var reInterp = regexp.MustCompile(`\{([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)?)\}`)
 
 // paramByRef: "mucTieu" (tham số của gói) hoặc "nd335.mucTruMoiLoi" (của gói được import).
@@ -158,6 +161,9 @@ func interpolate(pkg *Package) {
 	for _, x := range pkg.KPIs {
 		x.Meta.interp(pkg)
 		x.Note = x.Meta.Note // KPI có trường Note riêng (bản sao của Meta.Note), IR đọc trường này
+	}
+	for _, x := range pkg.Subjects {
+		x.Meta.interp(pkg)
 	}
 	evs := append([]*Eval{}, pkg.Templates...)
 	if pkg.Org != nil {

@@ -31,7 +31,8 @@ type UnitDecl struct {
 
 type UnitItem struct {
 	Name  *Ident
-	Value Expr // nil = đơn vị đếm mới (thứ nguyên riêng); khác nil = bí danh, vd 1000000 VND
+	Title *StringLit // v5: tên đọc, vd "tỷ đồng" (có thể không có)
+	Value Expr       // nil = đơn vị đếm mới (thứ nguyên riêng); khác nil = bí danh, vd 1000000 VND
 }
 
 // ParamDecl: param tyLe = 30% in 0%..100%
@@ -57,7 +58,7 @@ type ParamDecl struct {
 //	doc     Ten "Tiêu đề" [{ ... }]          (thân tùy chọn)
 type BlockDecl struct {
 	Pos      Pos
-	Kind     Kind // MEASURE, KPI, SCALE, GRADING, ORG, TEMPLATE, PART, POLICY, DOC
+	Kind     Kind // MEASURE, KPI, SCALE, GRADING, ORG, TEMPLATE, PART, POLICY, DOC, SUBJECT
 	Name     *Ident
 	Title    *StringLit
 	Unit     *UnitExpr // measure

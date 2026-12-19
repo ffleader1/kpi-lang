@@ -42,6 +42,9 @@ func writeDecl(b *strings.Builder, d Decl, lvl int) {
 				b.WriteString(", ")
 			}
 			b.WriteString(it.Name.Name)
+			if it.Title != nil {
+				b.WriteString(" " + quote(it.Title.Value))
+			}
 			if it.Value != nil {
 				b.WriteString(" = " + ExprString(it.Value))
 			}
@@ -83,7 +86,7 @@ func writeBlockDecl(b *strings.Builder, x *BlockDecl, lvl int) {
 	if x.Selector != nil {
 		b.WriteString(" for " + ExprString(x.Selector))
 	}
-	if x.Kind == DOC && x.Body == nil {
+	if (x.Kind == DOC || x.Kind == SUBJECT) && x.Body == nil {
 		return
 	}
 	writeBody(b, x.Body, lvl)

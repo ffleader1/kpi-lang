@@ -1,0 +1,32 @@
+package t
+unit tyDong "tỷ đồng" = 1000000000 VND, ho "hộ"
+measure m "Đã chi" tyDong {
+	from = input
+	every = quarter
+	source = "VP"
+}
+measure n "Hộ" ho {
+	from = input
+	every = quarter
+	source = "VP"
+}
+kpi K {
+	formula = m / plan(m)
+	score = value
+}
+kpi K2 {
+	formula = n / plan(n)
+	score = value
+}
+grading G {
+	"Tốt" >= 80%
+	"Đạt" >= 50%
+	"Kém" < 50%
+}
+org O {
+	grading = G
+	part p 100% {
+		use K
+		use K2
+	}
+}

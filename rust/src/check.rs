@@ -234,6 +234,9 @@ impl<'o> Checker<'o> {
                     self.err("REF02", it.name.pos.clone(), "", &format!("đơn vị '{}' khai báo hai lần", n));
                     continue;
                 }
+                if let Some(t) = &it.title {
+                    self.pkg.unit_titles.insert(n.clone(), t.value.clone());
+                }
                 let Some(v) = &it.value else {
                     self.pkg.units.declare(n);
                     continue;
@@ -336,6 +339,13 @@ impl<'o> Checker<'o> {
                         self.doc(idx, &b);
                     }
                 }
+                Kind::Subject => {
+                    let st = SubjectType { name: name_of(&b), title: title(&b.title), pos: b.pos.clone(), ..Default::default() };
+                    let idx = self.pkg.subjects.len();
+                    if self.declare(&b.name, DeclRef::Subject(idx), b.pos.clone(), "subject") {
+                        self.pkg.subjects.push(st);
+                    }
+                }
                 Kind::Policy => {
                     if policy_decl.is_some() {
                         self.err("REF02", b.pos.clone(), "", "chỉ được có một khối policy");
@@ -388,7 +398,17 @@ impl<'o> Checker<'o> {
         for i in 0..self.pkg.kpis.len() {
             self.kpi_scoring(KpiId::Top(i));
         }
-        // 7. org, template
+        // 7. loại đối tượng, org, template
+        for b in self.decls.clone() {
+            if b.kind != Kind::Subject {
+                continue;
+            }
+            if let Some(Named { decl: DeclRef::Subject(i), .. }) = self.pkg.names.get(&name_of(&b)).cloned() {
+                if self.pkg.subjects[i].pos == b.pos {
+                    self.subject(i, &b);
+                }
+            }
+        }
         for b in &evals {
             self.eval(b);
         }
@@ -487,6 +507,34 @@ impl<'o> Checker<'o> {
                 "url" => d.url = v.to_string(),
                 _ => d.note = v.to_string(),
             }
+        }
+    }
+
+    /// Thân của một khai báo subject (v5, §18.1).
+    fn subject(&mut self, i: usize, b: &BlockDecl) {
+        let subj = format!("subject {}", self.pkg.subjects[i].name);
+        let (set, rest) = self.settings(&b.body, &subj, &["what", "note", "kind", "map"]);
+        self.no_items(&rest, &subj);
+        self.pkg.subjects[i].meta = self.meta(&set, &subj);
+        for k in ["kind", "map"] {
+            let Some(s) = set.get(k) else { continue };
+            let good = str_lit(&s.value).filter(|v| {
+                let mut cs = v.chars();
+                matches!(cs.next(), Some(c) if c.is_ascii_lowercase())
+                    && cs.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-')
+            });
+            let Some(v) = good.map(str::to_string) else {
+                self.errh(
+                    "TYP02",
+                    s.value.start(),
+                    &subj,
+                    &format!("{} phải là chuỗi chữ thường, số, '_' hoặc '-'", k),
+                    "vd: kind = \"co_so_gd\", map = \"vietnam\"",
+                );
+                continue;
+            };
+            let st = &mut self.pkg.subjects[i];
+            if k == "kind" { st.kind = v } else { st.map = v }
         }
     }
 
@@ -1555,6 +1603,7 @@ impl<'o> Checker<'o> {
             capped_by: String::new(),
             watch: Vec::new(),
             locals: BTreeMap::new(),
+            subject: String::new(),
         };
         if kind == "org" {
             if let Some(o) = &self.pkg.org {
@@ -1582,7 +1631,7 @@ impl<'o> Checker<'o> {
     fn eval_body(&mut self, ev: &mut Eval, b: &BlockDecl) {
         let kind = ev.kind.clone();
         let subj = format!("{} {}", kind, ev.name);
-        let allowed: &[&str] = if kind == "template" { &["grading", "watch", "capped_by"] } else { &["grading", "watch"] };
+        let allowed: &[&str] = if kind == "template" { &["grading", "watch", "subject", "capped_by"] } else { &["grading", "watch", "subject"] };
         let (set, rest) = self.settings(&b.body, &subj, allowed);
         if let Some(s) = set.get("grading") {
             match self.resolve(&s.value) {
@@ -1604,6 +1653,18 @@ impl<'o> Checker<'o> {
         }
         if let Some(s) = set.get("watch") {
             self.watch(ev, &s.value, &subj);
+        }
+        if let Some(s) = set.get("subject") {
+            match self.resolve(&s.value) {
+                Some(Res { alias: None, decl: DeclRef::Subject(i) }) => {
+                    self.pkg.subjects[i].used = true;
+                    ev.subject = self.pkg.subjects[i].name.clone();
+                }
+                _ => {
+                    let msg = format!("'{}' không phải một subject đã khai báo", expr_string(&s.value));
+                    self.errh("REF01", s.value.start(), &subj, &msg, "Khai báo loại đối tượng: subject truong \"Trường\" { what = \"…\" }");
+                }
+            }
         }
         if kind == "template" {
             if let Some(sel) = &b.selector {
@@ -1962,6 +2023,13 @@ impl<'o> Checker<'o> {
         for (used, pos, name) in ds {
             if !used {
                 self.err("USE01", pos, &format!("doc {}", name), "khai báo nhưng không nơi nào lấy làm căn cứ (basis)");
+            }
+        }
+        let ss: Vec<(bool, Pos, String)> = self.pkg.subjects.iter().map(|s| (s.used, s.pos.clone(), s.name.clone())).collect();
+        for (used, pos, name) in ss {
+            if !used {
+                let msg = format!("khai báo nhưng không org/template nào ghi subject = {}", name);
+                self.err("USE01", pos, &format!("subject {}", name), &msg);
             }
         }
         // thiếu mô tả / căn cứ (policy require_basis)

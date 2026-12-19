@@ -1,0 +1,7 @@
+kpil_data: 3
+period: {from: 2026-01-01, to: 2026-12-31}
+people: []
+tasks:
+  - {code: A, type: trong_tam, group: A, unit: U, status: done, due: 2026-05-01, done: 2026-04-01}
+  - {code: B, type: trong_tam, group: A, unit: U, status: doing, due: 2027-03-01}
+  - {code: C, type: trong_tam, group: A, unit: U, status: done, due: 2025-05-01, done: 2025-04-01}

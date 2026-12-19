@@ -1,0 +1,30 @@
+package t
+subject truong "Trường" {
+	kind = "Cơ sở"
+	map = 5
+	mau = "đỏ"
+}
+subject thua "Thừa"
+kpi K "Tỷ lệ xong" {
+	formula = tasks.where(done).count() / tasks.count()
+	score = value
+}
+grading G {
+	"Tốt" >= 80%
+	"Đạt" >= 50%
+	"Kém" < 50%
+}
+org O {
+	grading = G
+	subject = G
+	part p 100% {
+		use K
+	}
+}
+template T "Trường" for kind == "co_so_gd" {
+	grading = G
+	subject = truong
+	part p 100% {
+		use K
+	}
+}

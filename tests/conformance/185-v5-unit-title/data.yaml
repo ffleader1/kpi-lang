@@ -1,0 +1,7 @@
+kpil_data: 3
+period: {from: 2026-01-01, to: 2026-12-31}
+people: []
+tasks: []
+measures:
+  m: {actual: 2, plan: 4000000000 VND}
+  n: {actual: 3, plan: 4}

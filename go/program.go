@@ -47,6 +47,9 @@ type Package struct {
 	Policy    *Policy
 	Imports   map[string]*Package // bí danh → gói
 	Docs      []*Doc              // văn bản căn cứ (doc)
+	Subjects  []*SubjectType      // v5: loại đối tượng được chấm (subject)
+
+	unitTitles map[string]string // v5: tên đọc của đơn vị tự khai (unit tyDong "tỷ đồng")
 
 	names    map[string]any     // không gian tên cấp tệp
 	termDims map[syntax.Pos]Dim // thứ nguyên của các phép tính trên tập việc (cho Term)
@@ -61,6 +64,17 @@ type Doc struct {
 	Number      string
 	URL         string
 	Note        string
+	Pos         syntax.Pos
+	used        bool
+}
+
+// SubjectType (v5, §18.1): một loại đối tượng được chấm. Chỉ để chương trình nhúng trình bày (mỗi
+// loại một nhóm / một tab); không ảnh hưởng điểm.
+type SubjectType struct {
+	Meta
+	Name, Title string
+	Kind        string // people[].kind của loại này trong tệp số liệu, vd "co_so_gd"
+	Map         string // tên bản đồ chương trình nhúng giữ (tuỳ chọn)
 	Pos         syntax.Pos
 	used        bool
 }
@@ -191,8 +205,9 @@ type Eval struct {
 	Selector    syntax.Expr
 	Grading     *Grading
 	Parts       []*Part
-	CappedBy    string // "org" = xếp loại không cao hơn tổ chức
-	Watch       []*KPI // chỉ báo theo dõi, không tính điểm
+	CappedBy    string       // "org" = xếp loại không cao hơn tổ chức
+	Watch       []*KPI       // chỉ báo theo dõi, không tính điểm
+	Subject     *SubjectType // v5: loại đối tượng (subject = ten)
 	locals      map[string]*KPI
 }
 

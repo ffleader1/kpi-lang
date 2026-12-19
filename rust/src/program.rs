@@ -35,6 +35,7 @@ pub enum DeclRef {
     Org,
     Template(usize),
     Doc(usize),
+    Subject(usize),
 }
 
 #[derive(Clone, Debug)]
@@ -53,6 +54,7 @@ impl DeclRef {
             DeclRef::Grading(_) => "grading",
             DeclRef::Org | DeclRef::Template(_) => "org/template",
             DeclRef::Doc(_) => "doc",
+            DeclRef::Subject(_) => "subject",
         }
     }
 }
@@ -99,6 +101,10 @@ pub struct Package {
     pub imports: BTreeMap<String, Package>,
     /// văn bản căn cứ (doc)
     pub docs: Vec<Doc>,
+    /// v5: loại đối tượng được chấm (subject)
+    pub subjects: Vec<SubjectType>,
+    /// v5: tên đọc của đơn vị tự khai (unit tyDong "tỷ đồng")
+    pub(crate) unit_titles: BTreeMap<String, String>,
     pub(crate) names: HashMap<String, Named>,
     /// thứ nguyên của các phép tính trên tập việc, theo vị trí '(' (cho Term)
     pub(crate) term_dims: HashMap<Pos, Dim>,
@@ -115,6 +121,21 @@ pub struct Doc {
     pub number: String,
     pub url: String,
     pub note: String,
+    pub pos: Pos,
+    pub(crate) used: bool,
+}
+
+/// Một loại đối tượng được chấm (v5, §18.1): `subject truong "Trường" { what, note, kind, map }`.
+/// Chỉ để chương trình nhúng trình bày (mỗi loại một nhóm / một tab); không ảnh hưởng điểm.
+#[derive(Clone, Debug, Default)]
+pub struct SubjectType {
+    pub meta: Meta,
+    pub name: String,
+    pub title: String,
+    /// people[].kind của loại này trong tệp số liệu, vd "co_so_gd"
+    pub kind: String,
+    /// tên bản đồ chương trình nhúng giữ (tuỳ chọn)
+    pub map: String,
     pub pos: Pos,
     pub(crate) used: bool,
 }
@@ -366,6 +387,8 @@ pub struct Eval {
     pub watch: Vec<KpiRef>,
     /// KPI lồng: tên → chỉ số trong `Package::local_kpis`
     pub locals: BTreeMap<String, usize>,
+    /// v5: tên loại đối tượng (subject = ten); rỗng = không ghi
+    pub subject: String,
 }
 
 #[derive(Clone, Debug)]

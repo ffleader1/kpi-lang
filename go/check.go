@@ -87,6 +87,8 @@ func kindOf(v any) string {
 		return "org/template"
 	case *Doc:
 		return "doc"
+	case *SubjectType:
+		return "subject"
 	}
 	return "khai báo"
 }
@@ -106,6 +108,8 @@ func posOf(v any) syntax.Pos {
 	case *Eval:
 		return x.Pos
 	case *Doc:
+		return x.Pos
+	case *SubjectType:
 		return x.Pos
 	}
 	return syntax.Pos{}
@@ -184,6 +188,12 @@ func (c *checker) run() {
 				c.err("REF02", it.Name.Pos, "", fmt.Sprintf("đơn vị '%s' khai báo hai lần", it.Name.Name))
 				continue
 			}
+			if it.Title != nil {
+				if pkg.unitTitles == nil {
+					pkg.unitTitles = map[string]string{}
+				}
+				pkg.unitTitles[it.Name.Name] = it.Title.Value
+			}
 			if it.Value == nil {
 				pkg.Units.Declare(it.Name.Name)
 				continue
@@ -246,6 +256,11 @@ func (c *checker) run() {
 				pkg.Docs = append(pkg.Docs, dc)
 				c.doc(dc, b)
 			}
+		case syntax.SUBJECT:
+			st := &SubjectType{Name: nameOf(b), Title: title(b.Title), Pos: b.Pos}
+			if c.declare(b.Name, st, "subject") {
+				pkg.Subjects = append(pkg.Subjects, st)
+			}
 		case syntax.POLICY:
 			if policyDecl != nil {
 				c.err("REF02", b.Pos, "", "chỉ được có một khối policy")
@@ -289,7 +304,12 @@ func (c *checker) run() {
 	for _, k := range pkg.KPIs {
 		c.kpiScoring(k)
 	}
-	// 7. org, template
+	// 7. loại đối tượng, org, template
+	for _, b := range c.decls {
+		if st, ok := pkg.names[nameOf(b)].(*SubjectType); ok && b.Kind == syntax.SUBJECT && st.Pos == b.Pos {
+			c.subject(st, b)
+		}
+	}
 	for _, b := range evals {
 		c.eval(b)
 	}
@@ -388,6 +408,30 @@ func (c *checker) doc(dc *Doc, b *syntax.BlockDecl) {
 			dc.URL = v
 		case "note":
 			dc.Note = v
+		}
+	}
+}
+
+// subject đọc thân của một khai báo subject (v5, §18.1).
+func (c *checker) subject(st *SubjectType, b *syntax.BlockDecl) {
+	subj := "subject " + st.Name
+	set, rest := c.settings(b.Body, subj, "what", "note", "kind", "map")
+	c.noItems(rest, subj)
+	st.Meta = c.meta(set, subj)
+	for _, k := range []string{"kind", "map"} {
+		s, ok := set[k]
+		if !ok {
+			continue
+		}
+		v, isStr := strLit(s.Value)
+		if !isStr || !reSubjectKey.MatchString(v) {
+			c.errh("TYP02", s.Value.Start(), subj, k+" phải là chuỗi chữ thường, số, '_' hoặc '-'", `vd: kind = "co_so_gd", map = "vietnam"`)
+			continue
+		}
+		if k == "kind" {
+			st.Kind = v
+		} else {
+			st.Map = v
 		}
 	}
 }
@@ -1331,7 +1375,7 @@ func (c *checker) eval(b *syntax.BlockDecl) {
 		}
 		c.pkg.Templates = append(c.pkg.Templates, ev)
 	}
-	allowed := []string{"grading", "watch"}
+	allowed := []string{"grading", "watch", "subject"}
 	if kind == "template" {
 		allowed = append(allowed, "capped_by")
 	}
@@ -1355,6 +1399,13 @@ func (c *checker) eval(b *syntax.BlockDecl) {
 	}
 	if s, ok := set["watch"]; ok {
 		c.watch(ev, s.Value, subj)
+	}
+	if s, ok := set["subject"]; ok {
+		if st, ok := c.resolve(s.Value).(*SubjectType); ok {
+			ev.Subject, st.used = st, true
+		} else {
+			c.errh("REF01", s.Value.Start(), subj, fmt.Sprintf("'%s' không phải một subject đã khai báo", syntax.ExprString(s.Value)), `Khai báo loại đối tượng: subject truong "Trường" { what = "…" }`)
+		}
 	}
 	if kind == "template" && b.Selector != nil {
 		en := &env{c: c, kind: eSelector, subj: subj, pkg: c.pkg}
@@ -1720,6 +1771,11 @@ func (c *checker) unused() {
 	for _, d := range c.pkg.Docs {
 		if !d.used {
 			c.err("USE01", d.Pos, "doc "+d.Name, "khai báo nhưng không nơi nào lấy làm căn cứ (basis)")
+		}
+	}
+	for _, st := range c.pkg.Subjects {
+		if !st.used {
+			c.err("USE01", st.Pos, "subject "+st.Name, "khai báo nhưng không org/template nào ghi subject = "+st.Name)
 		}
 	}
 	// thiếu mô tả / căn cứ (policy require_basis)

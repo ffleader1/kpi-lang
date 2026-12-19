@@ -76,6 +76,7 @@ const (
 	USE
 	POLICY
 	DOC
+	SUBJECT
 	FOR
 	IN
 	TRUE
@@ -90,7 +91,7 @@ var kindNames = map[Kind]string{
 	RANGE: "..", CARET: "^", LPAREN: "(", RPAREN: ")", LBRACK: "[", RBRACK: "]", LBRACE: "{", RBRACE: "}",
 	PACKAGE: "package", IMPORT: "import", UNIT: "unit", PARAM: "param", MEASURE: "measure", KPI: "kpi",
 	SCALE: "scale", GRADING: "grading", ORG: "org", TEMPLATE: "template", PART: "part", USE: "use",
-	POLICY: "policy", DOC: "doc", FOR: "for", IN: "in", TRUE: "true", FALSE: "false",
+	POLICY: "policy", DOC: "doc", SUBJECT: "subject", FOR: "for", IN: "in", TRUE: "true", FALSE: "false",
 }
 
 func (k Kind) String() string {
@@ -106,7 +107,7 @@ var Keywords = map[string]Kind{"package": PACKAGE, "import": IMPORT, "for": FOR,
 // SoftKeywords là từ khóa mềm: chỉ là từ khóa khi đứng đầu một khai báo (vd `unit vong`),
 // còn lại vẫn dùng làm tên được (vd thuộc tính `unit`, `grading = …`).
 var SoftKeywords = map[string]Kind{"unit": UNIT, "param": PARAM, "measure": MEASURE, "kpi": KPI, "scale": SCALE,
-	"grading": GRADING, "org": ORG, "template": TEMPLATE, "part": PART, "use": USE, "policy": POLICY, "doc": DOC}
+	"grading": GRADING, "org": ORG, "template": TEMPLATE, "part": PART, "use": USE, "policy": POLICY, "doc": DOC, "subject": SUBJECT}
 
 // Token là một từ tố.
 type Token struct {

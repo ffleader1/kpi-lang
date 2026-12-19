@@ -20,6 +20,7 @@ type IR struct {
 	Org       *IREval        `yaml:"org,omitempty" json:"org,omitempty"`
 	Templates []IREval       `yaml:"templates,omitempty" json:"templates,omitempty"`
 	Docs      []IRDoc        `yaml:"docs,omitempty" json:"docs,omitempty"`
+	Subjects  []IRSubject    `yaml:"subjects,omitempty" json:"subjects,omitempty"` // v5
 	Std       map[string]*IR `yaml:"std,omitempty" json:"std,omitempty"`
 }
 
@@ -30,6 +31,16 @@ type IRDoc struct {
 	Number string `yaml:"number,omitempty" json:"number,omitempty"`
 	URL    string `yaml:"url,omitempty" json:"url,omitempty"`
 	Note   string `yaml:"note,omitempty" json:"note,omitempty"`
+}
+
+// IRSubject (v5): một loại đối tượng được chấm, theo thứ tự khai báo.
+type IRSubject struct {
+	Name  string `yaml:"name" json:"name"`
+	Title string `yaml:"title,omitempty" json:"title,omitempty"`
+	What  string `yaml:"what,omitempty" json:"what,omitempty"`
+	Note  string `yaml:"note,omitempty" json:"note,omitempty"`
+	Kind  string `yaml:"kind,omitempty" json:"kind,omitempty"`
+	Map   string `yaml:"map,omitempty" json:"map,omitempty"`
 }
 
 // IRBasis: một căn cứ: tên doc và vị trí trong văn bản.
@@ -50,6 +61,7 @@ type IRUnit struct {
 	Name  string         `yaml:"name" json:"name"`
 	Dim   map[string]int `yaml:"dim" json:"dim"`
 	Scale float64        `yaml:"scale" json:"scale"`
+	Title string         `yaml:"title,omitempty" json:"title,omitempty"` // v5: tên đọc (chỉ trong danh sách units)
 }
 
 type IRParam struct {
@@ -143,6 +155,7 @@ type IREval struct {
 	CappedBy string   `yaml:"capped_by,omitempty" json:"capped_by,omitempty"`
 	Parts    []IRPart `yaml:"parts" json:"parts"`
 	Watch    []string `yaml:"watch,omitempty" json:"watch,omitempty"`
+	Subject  string   `yaml:"subject,omitempty" json:"subject,omitempty"` // v5
 }
 
 type IRPart struct {
@@ -163,7 +176,7 @@ type IRPartKPI struct {
 	Weight float64 `yaml:"weight" json:"weight"`
 }
 
-func irUnit(u Unit) IRUnit { return IRUnit{u.String(), u.Dim.clone(), unitScale(u)} }
+func irUnit(u Unit) IRUnit { return IRUnit{Name: u.String(), Dim: u.Dim.clone(), Scale: unitScale(u)} }
 
 // exprIR chuyển biểu thức thành cây dạng dữ liệu (xem spec/SPEC.md §12):
 // {num} {str} {bool} {ref} {list} {op, args} {call, args} {method, recv, args}.
@@ -234,6 +247,9 @@ func kpiIR(k *KPI) IRKPI {
 
 func evalIR(ev *Eval, pkg *Package) IREval {
 	x := IREval{Name: ev.Name, Title: ev.Title, Selector: exprIR(ev.Selector, pkg.Units), CappedBy: ev.CappedBy}
+	if ev.Subject != nil {
+		x.Subject = ev.Subject.Name
+	}
 	if ev.Grading != nil {
 		x.Grading = ev.Grading.Name
 		if ev.Grading.Pkg != pkg.Name {
@@ -271,7 +287,9 @@ func evalIR(ev *Eval, pkg *Package) IREval {
 func BuildIR(pkg *Package) *IR {
 	ir := &IR{Version: "3", Package: pkg.Name}
 	for _, name := range sortedKeys(pkg.Units.Custom()) {
-		ir.Units = append(ir.Units, irUnit(Unit{pkg.Units.Custom()[name].Dim, pkg.Units.Custom()[name].Scale, name}))
+		u := irUnit(Unit{pkg.Units.Custom()[name].Dim, pkg.Units.Custom()[name].Scale, name})
+		u.Title = pkg.unitTitles[name]
+		ir.Units = append(ir.Units, u)
 	}
 	for _, p := range pkg.Params {
 		x := IRParam{Name: p.Name, Title: p.Title, Min: p.Lo, Max: p.Hi, What: p.What, Note: p.Note, Basis: basisIR(p.Meta)}
@@ -324,6 +342,9 @@ func BuildIR(pkg *Package) *IR {
 	}
 	for _, d := range pkg.Docs {
 		ir.Docs = append(ir.Docs, IRDoc{d.Name, d.Title, d.Number, d.URL, d.Note})
+	}
+	for _, st := range pkg.Subjects {
+		ir.Subjects = append(ir.Subjects, IRSubject{st.Name, st.Title, st.What, st.Note, st.Kind, st.Map})
 	}
 	for _, alias := range sortedKeys(pkg.Imports) {
 		ir.Imports = append(ir.Imports, alias)

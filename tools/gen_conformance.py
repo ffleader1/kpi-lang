@@ -1706,6 +1706,90 @@ kpi K {
 }
 """ + G + "\n" + ORG), ["warning DOC02@4:9"], desc="what ghi cứng giá trị mặc định của tham số KPI dùng: cảnh báo, gợi ý viết {muc}")
 
+# ═══════════════════════════ v5 (§18) ═══════════════════════════
+V5_TPL = """template T "Trường" for kind == "co_so_gd" {
+	grading = G
+	subject = truong
+	part p 100% {
+		use K
+	}
+}"""
+case("v5-subject", P("""param muc = 80% in 0%..100%
+subject cuc "Cục"
+subject truong "Trường" {
+	what = "Đạt {muc} là tốt."
+	kind = "co_so_gd"
+	map = "vietnam"
+}
+kpi K {
+	formula = tasks.where(done).count() / tasks.count()
+	score = min(value / muc, 1)
+}
+""" + G + """
+org O {
+	grading = G
+	subject = cuc
+	part p 100% {
+		use K
+	}
+}
+""" + V5_TPL), [], desc="subject: loại đối tượng của org và template; {tham số} trong what")
+case("v5-subject-bad", P("""subject truong "Trường" {
+	kind = "Cơ sở"
+	map = 5
+	mau = "đỏ"
+}
+subject thua "Thừa"
+""" + K + "\n" + G + """
+org O {
+	grading = G
+	subject = G
+	part p 100% {
+		use K
+	}
+}
+""" + V5_TPL), ["error TYP02@3:9", "error TYP02@4:8", "error SYN04@5:2", "error REF01@19:12", "warning USE01@7:1"],
+     desc="kind/map sai dạng; thuộc tính lạ; subject = tên không phải subject; subject không dùng")
+case("v5-unit-title", P("""unit tyDong "tỷ đồng" = 1000000000 VND, ho "hộ"
+measure m "Đã chi" tyDong {
+	from = input
+	every = quarter
+	source = "VP"
+}
+measure n "Hộ" ho {
+	from = input
+	every = quarter
+	source = "VP"
+}
+kpi K {
+	formula = m / plan(m)
+	score = value
+}
+kpi K2 {
+	formula = n / plan(n)
+	score = value
+}
+""" + G + """
+org O {
+	grading = G
+	part p 100% {
+		use K
+		use K2
+	}
+}"""), [], desc="unit có tên đọc, không đổi cách tính",
+     data="kpil_data: 3\nperiod: {from: 2026-01-01, to: 2026-12-31}\npeople: []\ntasks: []\nmeasures:\n  m: {actual: 2, plan: 4000000000 VND}\n  n: {actual: 3, plan: 4}\n",
+     data_diags=[], scores={"org": 0.625})
+V5_TASKS = """people: []
+tasks:
+  - {code: A, type: trong_tam, group: A, unit: U, status: done, due: 2026-05-01, done: 2026-04-01}
+  - {code: B, type: trong_tam, group: A, unit: U, status: doing, due: 2027-03-01}
+  - {code: C, type: trong_tam, group: A, unit: U, status: done, due: 2025-05-01, done: 2025-04-01}
+"""
+case("v5-tasks-chosen", P(BASE), [], desc="tasks_chosen: mọi việc trong tệp thuộc kỳ (2/3 xong)",
+     data="kpil_data: 3\ntasks_chosen: true\nperiod: {from: 2026-01-01, to: 2026-12-31}\n" + V5_TASKS, data_diags=[], items={"org/p/K": {"value": 200/3}})
+case("v5-tasks-not-chosen", P(BASE), [], desc="Không có tasks_chosen: lọc theo §11.3 (chỉ còn việc A)",
+     data="kpil_data: 3\nperiod: {from: 2026-01-01, to: 2026-12-31}\n" + V5_TASKS, data_diags=[], items={"org/p/K": {"value": 100}})
+
 def main():
     for d in glob.glob(os.path.join(ROOT, "[0-9]*")):
         shutil.rmtree(d)

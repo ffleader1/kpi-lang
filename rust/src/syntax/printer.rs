@@ -43,6 +43,9 @@ fn write_decl(b: &mut String, d: &Decl, lvl: usize) {
                     b.push_str(", ");
                 }
                 b.push_str(&it.name.name);
+                if let Some(t) = &it.title {
+                    b.push_str(&format!(" {}", quote(&t.value)));
+                }
                 if let Some(v) = &it.value {
                     b.push_str(&format!(" = {}", expr_string(v)));
                 }
@@ -88,7 +91,7 @@ fn write_block_decl(b: &mut String, x: &BlockDecl, lvl: usize) {
     if let Some(s) = &x.selector {
         b.push_str(&format!(" for {}", expr_string(s)));
     }
-    if x.kind == Kind::Doc && x.body.is_none() {
+    if matches!(x.kind, Kind::Doc | Kind::Subject) && x.body.is_none() {
         return;
     }
     write_body(b, x.body.as_ref(), lvl);

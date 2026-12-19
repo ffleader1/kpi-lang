@@ -1,0 +1,7 @@
+desc: kind/map sai dạng; thuộc tính lạ; subject = tên không phải subject; subject không dùng
+diags:
+- error TYP02@3:9
+- error TYP02@4:8
+- error SYN04@5:2
+- error REF01@19:12
+- warning USE01@7:1

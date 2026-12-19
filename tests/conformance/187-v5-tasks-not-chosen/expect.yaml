@@ -1,0 +1,6 @@
+desc: 'Không có tasks_chosen: lọc theo §11.3 (chỉ còn việc A)'
+diags: []
+data_diags: []
+items:
+  org/p/K:
+    value: 100

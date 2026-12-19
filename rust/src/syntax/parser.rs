@@ -269,7 +269,7 @@ impl<'a> Parser<'a> {
                 self.end_of_item("khai báo param");
                 return Some(Decl::Param(d));
             }
-            Kind::Measure | Kind::Kpi | Kind::Scale | Kind::Grading | Kind::Org | Kind::Template | Kind::Policy | Kind::Doc => {
+            Kind::Measure | Kind::Kpi | Kind::Scale | Kind::Grading | Kind::Org | Kind::Template | Kind::Policy | Kind::Doc | Kind::Subject => {
                 let d = self.parse_block_decl();
                 let w = format!("khối {}", d.kind);
                 self.end_of_item(&w);
@@ -301,7 +301,7 @@ impl<'a> Parser<'a> {
                 } else {
                     self.errorf(
                         p,
-                        format!("không hiểu '{}' ở cấp tệp; cần một khai báo: unit, param, measure, kpi, scale, grading, org, template, policy, doc", lit),
+                        format!("không hiểu '{}' ở cấp tệp; cần một khai báo: unit, param, measure, kpi, scale, grading, org, template, policy, doc, subject", lit),
                     );
                 }
                 self.sync();
@@ -316,7 +316,7 @@ impl<'a> Parser<'a> {
         } else {
             self.errorf(
                 t.pos.clone(),
-                format!("cần một khai báo (unit, param, measure, kpi, scale, grading, org, template, policy, doc), nhưng gặp {}", t),
+                format!("cần một khai báo (unit, param, measure, kpi, scale, grading, org, template, policy, doc, subject), nhưng gặp {}", t),
             );
         }
         self.sync();
@@ -335,11 +335,16 @@ impl<'a> Parser<'a> {
             }
             let name = self.cur_ident();
             self.advance();
+            let mut title = None;
+            if self.tok.kind == Kind::String {
+                title = Some(StringLit { pos: self.tok.pos.clone(), value: self.tok.lit.clone() });
+                self.advance();
+            }
             let mut value = None;
             if self.got(Kind::Assign) {
                 value = Some(self.parse_add());
             }
-            d.items.push(UnitItem { name, value });
+            d.items.push(UnitItem { name, title, value });
             if !self.got(Kind::Comma) {
                 return d;
             }
@@ -400,7 +405,7 @@ impl<'a> Parser<'a> {
                 let (h, t) = (self.here(), self.tok.clone());
                 self.errorf(h, format!("cần tên sau '{}', nhưng gặp {}", kw, t));
             }
-            if matches!(kw, Kind::Measure | Kind::Kpi | Kind::Org | Kind::Template | Kind::Part | Kind::Scale | Kind::Grading | Kind::Doc)
+            if matches!(kw, Kind::Measure | Kind::Kpi | Kind::Org | Kind::Template | Kind::Part | Kind::Scale | Kind::Grading | Kind::Doc | Kind::Subject)
                 && self.tok.kind == Kind::String
             {
                 d.title = Some(StringLit { pos: self.tok.pos.clone(), value: self.tok.lit.clone() });
@@ -441,8 +446,8 @@ impl<'a> Parser<'a> {
             }
             _ => {}
         }
-        if kw == Kind::Doc && self.tok.kind != Kind::Lbrace {
-            return d; // doc không bắt buộc có thân
+        if matches!(kw, Kind::Doc | Kind::Subject) && self.tok.kind != Kind::Lbrace {
+            return d; // doc, subject không bắt buộc có thân
         }
         if self.tok.kind != Kind::Lbrace {
             let (h, t) = (self.here(), self.tok.clone());
@@ -500,6 +505,7 @@ impl<'a> Parser<'a> {
             | Kind::Template
             | Kind::Policy
             | Kind::Doc
+            | Kind::Subject
             | Kind::Unit
             | Kind::Param
             | Kind::Import

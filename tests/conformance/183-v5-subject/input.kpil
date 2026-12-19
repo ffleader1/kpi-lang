@@ -1,0 +1,31 @@
+package t
+param muc = 80% in 0%..100%
+subject cuc "Cục"
+subject truong "Trường" {
+	what = "Đạt {muc} là tốt."
+	kind = "co_so_gd"
+	map = "vietnam"
+}
+kpi K {
+	formula = tasks.where(done).count() / tasks.count()
+	score = min(value / muc, 1)
+}
+grading G {
+	"Tốt" >= 80%
+	"Đạt" >= 50%
+	"Kém" < 50%
+}
+org O {
+	grading = G
+	subject = cuc
+	part p 100% {
+		use K
+	}
+}
+template T "Trường" for kind == "co_so_gd" {
+	grading = G
+	subject = truong
+	part p 100% {
+		use K
+	}
+}

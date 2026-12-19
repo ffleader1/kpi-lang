@@ -48,6 +48,8 @@ pub struct UnitDecl {
 #[derive(Clone, Debug)]
 pub struct UnitItem {
     pub name: Ident,
+    /// v5: tên đọc, vd "tỷ đồng"
+    pub title: Option<StringLit>,
     /// None = đơn vị đếm mới; Some = bí danh, vd 1000000 VND
     pub value: Option<Expr>,
 }
