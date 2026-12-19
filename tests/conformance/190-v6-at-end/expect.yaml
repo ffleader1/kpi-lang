@@ -1,0 +1,11 @@
+desc: 'Tua tới ngày cuối kỳ: như không tua'
+at: '2026-12-31'
+diags: []
+data_diags: []
+items:
+  org/p/K:
+    value: 100
+  org/p/K2:
+    value: 4
+  org/p/K3:
+    value: 2

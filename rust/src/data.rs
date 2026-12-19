@@ -116,6 +116,19 @@ impl Date {
         *self == Date { days: days_from_civil(1, 1, 1) }
     }
 
+    pub(crate) fn from_civil(y: i64, m: i64, d: i64) -> Date {
+        Date { days: days_from_civil(y, m, d) }
+    }
+
+    pub fn add_days(&self, n: i64) -> Date {
+        Date { days: self.days + n }
+    }
+
+    /// 0 = Chủ nhật … 6 = thứ Bảy (1970-01-01 là thứ Năm).
+    pub(crate) fn weekday(&self) -> i64 {
+        (self.days + 4).rem_euclid(7)
+    }
+
     /// Số ngày từ `other` tới `self`.
     pub fn days_since(&self, other: &Date) -> i64 {
         self.days - other.days
@@ -182,6 +195,8 @@ pub struct Task {
     pub key: bool,
     /// có minh chứng sản phẩm
     pub proof: bool,
+    /// v6 (§19): ngày tạo việc, chỉ dùng khi tua số liệu
+    pub created: Option<Date>,
 }
 
 /// Toàn bộ số liệu của một kỳ đánh giá.
@@ -202,6 +217,8 @@ pub struct Data {
     pub targets: BTreeMap<String, BTreeMap<String, Q>>,
     /// v4: nguồn số liệu tự động (from = feed("…"))
     pub feeds: BTreeMap<String, Option<MValue>>,
+    /// v6: mã phòng → tên đọc, chỉ để hiển thị (§19.3)
+    pub unit_names: BTreeMap<String, String>,
     pub file: String,
 }
 
@@ -427,6 +444,7 @@ impl Dec {
                 "weight" => t.weight = self.d.float(v),
                 "key" => t.key = self.d.bool(v).unwrap_or(false),
                 "proof" => t.proof = self.d.bool(v).unwrap_or(false),
+                "created" => t.created = self.opt_date(v),
                 _ => self.d.unknown_field(line, k, "kpil.Task"),
             }
         }
@@ -441,6 +459,7 @@ impl Dec {
                 "period" => d.period = self.period(v),
                 "as_of" => d.as_of = self.opt_date(v),
                 "params" => d.params = self.string_map(v),
+                "unit_names" => d.unit_names = self.string_map(v),
                 "people" => {
                     let items = self.d.seq(v, "[]*kpil.Person");
                     d.people = items.into_iter().map(|x| self.person(x)).collect();

@@ -275,6 +275,7 @@ static RULES: &[Rule] = &[
     r("DAT04", "Thiếu minh chứng bắt buộc", E, ""),
     r("DAT05", "Dữ liệu nhắc tới thứ không có trong bộ KPI", W, ""),
     r("DAT06", "Việc đã xong nhưng thiếu ngày xong", W, ""),
+    r("DAT07", "Số liệu không có kỳ nên không tua được", W, ""),
     r("TPL02", "Người không khớp template nào, hoặc khớp nhiều template", W, ""),
     r("QTA01", "Vượt giới hạn tỷ lệ xếp loại (limit)", W, "quota"),
     r("CAP01", "Xếp loại bị giới hạn bởi kết quả của tổ chức", I, ""),

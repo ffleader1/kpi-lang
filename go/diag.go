@@ -272,6 +272,7 @@ var rules = []Rule{
 	{"DAT04", "Thiếu minh chứng bắt buộc", Error, ""},
 	{"DAT05", "Dữ liệu nhắc tới thứ không có trong bộ KPI", Warning, ""},
 	{"DAT06", "Việc đã xong nhưng thiếu ngày xong", Warning, ""},
+	{"DAT07", "Số liệu không có kỳ nên không tua được", Warning, ""},
 	{"TPL02", "Người không khớp template nào, hoặc khớp nhiều template", Warning, ""},
 	{"QTA01", "Vượt giới hạn tỷ lệ xếp loại (limit)", Warning, "quota"},
 	{"CAP01", "Xếp loại bị giới hạn bởi kết quả của tổ chức", Info, ""},

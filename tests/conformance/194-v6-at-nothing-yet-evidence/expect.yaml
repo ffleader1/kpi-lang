@@ -1,0 +1,9 @@
+desc: Chưa có số thì báo thiếu số, không báo thiếu minh chứng
+at: '2026-01-15'
+diags: []
+data_diags:
+- error DAT02
+data_refs:
+- DAT02 measure:suCo:actual
+scores:
+  org: null

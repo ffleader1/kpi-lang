@@ -1,0 +1,9 @@
+kpil_data: 3
+period: {from: 2026-01-01, to: 2026-12-31}
+unit_names: {U: "Phòng U"}
+people: []
+tasks:
+  - {code: T1, unit: U, status: done, due: 2026-03-01, done: 2026-02-20, proof: true}
+  - {code: T2, unit: U, status: done, due: 2026-05-31, done: 2026-08-10, errors: 1, proof: true}
+  - {code: T3, unit: U, status: done, created: 2026-09-01, due: 2026-09-30, done: 2026-09-10}
+  - {code: T4, unit: U, status: doing, due: 2026-12-31}

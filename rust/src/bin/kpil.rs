@@ -5,6 +5,7 @@
 //! kpil score <tệp.kpil>… --data <số-liệu.yaml> [--person id|all]
 //! kpil explain <tệp.kpil>… --data <số-liệu.yaml> --kpi <tên> [--person id]
 //!                                            các việc mà công thức KPI tính (org nếu không có --person)
+//!                                            (score, explain: --at yyyy-mm-dd tua số liệu về ngày đó, §19)
 //! kpil ir    <tệp.kpil>… [--json]             xuất dạng trung gian (YAML mặc định)
 //! kpil std   [tên]                            xem mã nguồn thư viện chuẩn
 //! kpil rules                                  danh sách luật kiểm tra
@@ -12,7 +13,7 @@
 //! Cờ chung: --param ten=giá-trị (lặp lại được), --full, --json.
 
 use kpil::goenc::{to_json, to_yaml};
-use kpil::{build_ir, compile_files, explain, load_data_file, rules, score, std_packages, std_source, Options, Package, Severity};
+use kpil::{build_ir, compile_files, explain, load_data_file, rules, score, std_packages, std_source, Date, Options, Package, Severity};
 use std::collections::BTreeMap;
 use std::io::Write;
 
@@ -22,6 +23,7 @@ struct Flags {
     data: String,
     person: String,
     kpi: String,
+    at: String,
     json: bool,
     full: bool,
 }
@@ -38,8 +40,8 @@ fn usage() -> ! {
         "kpil — ngôn ngữ đặc tả và chấm điểm KPI
 
   kpil check <tệp.kpil>…  [--param ten=giá-trị]… [--full] [--json]
-  kpil score <tệp.kpil>…  --data <số-liệu.yaml> [--person <id>|all] [--param …]… [--json]
-  kpil explain <tệp.kpil>… --data <số-liệu.yaml> --kpi <tên> [--person <id>] [--param …]… [--json]
+  kpil score <tệp.kpil>…  --data <số-liệu.yaml> [--at yyyy-mm-dd] [--person <id>|all] [--param …]… [--json]
+  kpil explain <tệp.kpil>… --data <số-liệu.yaml> --kpi <tên> [--at yyyy-mm-dd] [--person <id>] [--param …]… [--json]
   kpil ir    <tệp.kpil>…  [--param …]… [--json]
   kpil std   [tên-gói]
   kpil rules
@@ -49,7 +51,7 @@ fn usage() -> ! {
 }
 
 fn parse_flags(args: &[String]) -> Flags {
-    let mut f = Flags { files: Vec::new(), params: BTreeMap::new(), data: String::new(), person: String::new(), kpi: String::new(), json: false, full: false };
+    let mut f = Flags { files: Vec::new(), params: BTreeMap::new(), data: String::new(), person: String::new(), kpi: String::new(), at: String::new(), json: false, full: false };
     let mut i = 0;
     while i < args.len() {
         let a = &args[i];
@@ -72,6 +74,7 @@ fn parse_flags(args: &[String]) -> Flags {
             }
             "--data" => f.data = next(),
             "--person" => f.person = next(),
+            "--at" => f.at = next(),
             "--kpi" => f.kpi = next(),
             "--json" => f.json = true,
             "--full" => f.full = true,
@@ -137,6 +140,7 @@ fn run() {
         usage();
     }
     let mut data = None;
+    let mut cut = Vec::new();
     if cmd == "explain" && f.kpi.is_empty() {
         eprintln!("explain cần --kpi <tên KPI>");
         exit(2);
@@ -147,7 +151,20 @@ fn run() {
             exit(2);
         }
         match load_data_file(&f.data) {
-            Ok(d) => {
+            Ok(mut d) => {
+                if !f.at.is_empty() {
+                    let Some(day) = Date::parse(&f.at) else {
+                        eprintln!("--at cần ngày dạng yyyy-mm-dd, không phải '{}'", f.at);
+                        exit(2);
+                    };
+                    match d.at(day) {
+                        Ok((x, c)) => (d, cut) = (x, c),
+                        Err(e) => {
+                            eprintln!("✗ {}", e);
+                            exit(1);
+                        }
+                    }
+                }
                 // tham số trong tệp số liệu; --param trên dòng lệnh được ưu tiên hơn
                 for (k, v) in &d.params {
                     f.params.entry(k.clone()).or_insert_with(|| v.clone());
@@ -232,6 +249,7 @@ fn run() {
         return;
     }
     let (rep, mut dd) = score(&pkg, &data);
+    dd.list.splice(0..0, cut);
     dd.sort();
     if f.json {
         // như map[string]any của Go: khóa xếp theo bảng chữ cái

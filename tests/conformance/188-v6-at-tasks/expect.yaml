@@ -1,0 +1,11 @@
+desc: 'Tua tới 30/6: T2 xong tháng 8 thành đang làm và quá hạn, T3 tạo tháng 9 chưa có'
+at: '2026-06-30'
+diags: []
+data_diags: []
+items:
+  org/p/K:
+    value: 50
+  org/p/K2:
+    value: 3
+  org/p/K3:
+    value: 1

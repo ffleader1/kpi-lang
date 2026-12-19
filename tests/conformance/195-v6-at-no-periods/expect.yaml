@@ -1,0 +1,10 @@
+desc: 'Số không ghi theo kỳ: giữ nguyên, cảnh báo'
+at: '2026-01-15'
+diags: []
+data_diags:
+- warning DAT07
+data_refs:
+- DAT07 measure:suCo
+items:
+  org/p/K:
+    value: 5

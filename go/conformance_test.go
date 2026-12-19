@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -19,6 +20,7 @@ import (
 type expectFile struct {
 	Desc      string                        `yaml:"desc"`
 	Params    map[string]string             `yaml:"params"`
+	At        string                        `yaml:"at"` // v6: tua số liệu tới ngày này rồi chấm (§19)
 	Diags     []string                      `yaml:"diags"`
 	DataDiags []string                      `yaml:"data_diags"`
 	DataRefs  []string                      `yaml:"data_refs"`
@@ -208,7 +210,18 @@ func TestConformance(t *testing.T) {
 			if d.Count(Error) > 0 {
 				t.Fatalf("có số liệu nhưng chương trình còn lỗi")
 			}
+			var cut []Diagnostic
+			if exp.At != "" {
+				day, err := time.Parse(time.DateOnly, exp.At)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if data, cut, err = data.At(day); err != nil {
+					t.Fatal(err)
+				}
+			}
 			r, dd := Score(pkg, data)
+			dd.List = append(cut, dd.List...)
 			if p := matchDiags(exp.DataDiags, dd.List); len(p) > 0 {
 				t.Errorf("%s\nchẩn đoán khi chấm không khớp:\n  %s", exp.Desc, strings.Join(p, "\n  "))
 			}

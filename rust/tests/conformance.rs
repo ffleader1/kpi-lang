@@ -3,7 +3,7 @@
 //!
 use kpil::report::EvalResult;
 use kpil::v4::Host;
-use kpil::{compile_files, load_data_file, score, Diagnostic, Options, Package, Severity};
+use kpil::{compile_files, load_data_file, score, Date, Diagnostic, Options, Package, Severity};
 use kpil::yaml::{parse_document, Decoder};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -19,6 +19,8 @@ struct Expect {
     grades: BTreeMap<String, String>,
     items: BTreeMap<String, BTreeMap<String, f64>>,
     parts: BTreeMap<String, Option<f64>>,
+    /// v6: tua số liệu tới ngày này rồi chấm (§19)
+    at: String,
     /// v4: Options.host
     host: Option<Host>,
     /// v4: tên → đoạn phải có trong what + " " + note
@@ -33,6 +35,7 @@ fn load_expect(path: &Path) -> Expect {
     for (k, v, line) in d.map(&node, "conformance.expectFile") {
         match k {
             "desc" => e.desc = d.string(v),
+            "at" => e.at = d.string(v),
             "params" => {
                 for (pk, pv, _) in d.map(v, "map[string]string") {
                     let s = d.string(pv);
@@ -304,7 +307,19 @@ fn run_case(dir: &Path, exp: &Expect, problems: &mut Vec<String>) {
         problems.push("có số liệu nhưng chương trình còn lỗi".into());
         return;
     }
-    let (r, dd) = score(&pkg, &data);
+    let (data, cut) = if exp.at.is_empty() {
+        (data, vec![])
+    } else {
+        match data.at(Date::parse(&exp.at).expect("at: yyyy-mm-dd")) {
+            Ok(x) => x,
+            Err(e) => {
+                problems.push(format!("at: {}", e));
+                return;
+            }
+        }
+    };
+    let (r, mut dd) = score(&pkg, &data);
+    dd.list.splice(0..0, cut);
     let got: Vec<Got> = dd.list.iter().map(got_of).collect();
     for p in match_diags(&exp.data_diags, &got) {
         problems.push(format!("chẩn đoán khi chấm: {}", p));

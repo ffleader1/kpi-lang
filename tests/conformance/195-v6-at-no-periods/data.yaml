@@ -1,0 +1,6 @@
+kpil_data: 3
+period: {from: 2026-01-01, to: 2026-12-31}
+unit_names: {U: "Phòng U"}
+people: []
+measures:
+  suCo: 5

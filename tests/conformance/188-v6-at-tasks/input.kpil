@@ -1,0 +1,26 @@
+package t
+kpi K "Xong trên việc đến hạn" {
+	formula = tasks.where(done).count() / tasks.where(done || overdue).count()
+	score = value
+}
+kpi K2 "Số việc" {
+	formula = tasks.count()
+	score = min(value / (4 task), 1)
+}
+kpi K3 "Có minh chứng" {
+	formula = tasks.where(proof).count()
+	score = min(value / (2 task), 1)
+}
+grading G {
+	"Tốt" >= 80%
+	"Đạt" >= 50%
+	"Kém" < 50%
+}
+org O {
+	grading = G
+	part p 100% {
+		use K
+		use K2
+		use K3
+	}
+}

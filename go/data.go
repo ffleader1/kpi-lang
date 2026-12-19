@@ -124,6 +124,8 @@ type Task struct {
 	Weight *float64 `yaml:"weight"` // hệ số quy đổi sản phẩm chuẩn (mặc định 1)
 	Key    bool     `yaml:"key"`    // trọng điểm
 	Proof  bool     `yaml:"proof"`  // có minh chứng sản phẩm
+	// v6 (§19): ngày tạo việc, chỉ dùng khi tua số liệu
+	Created *Date `yaml:"created"`
 }
 
 // Data là toàn bộ số liệu của một kỳ đánh giá.
@@ -140,6 +142,7 @@ type Data struct {
 	Reviews        map[string]map[string]map[string]Q `yaml:"reviews"`
 	Targets        map[string]map[string]Q            `yaml:"targets"`
 	Feeds          map[string]*MValue                 `yaml:"feeds"` // v4: nguồn số liệu tự động (from = feed("…"))
+	UnitNames      map[string]string                  `yaml:"unit_names"` // v6: mã phòng → tên đọc, chỉ để hiển thị (§19.3)
 	File           string                             `yaml:"-"`
 }
 

@@ -17,6 +17,7 @@ NNN-ten/
 desc: "Mô tả ngắn ý của ca"          # tùy chọn
 params:                              # tùy chọn: tham số truyền từ ngoài (như --param)
   tuDanhGia: 40%
+at: "2026-06-30"                     # (v6) tùy chọn: tua số liệu tới ngày này rồi chấm (SPEC §19)
 diags:                               # chẩn đoán khi KIỂM TRA — phải khớp ĐÚNG tập này
   - error REF01@3:46                 # mức-độ MÃ[@dòng[:cột]]
   - warning USE01@2                  # không ghi cột = không so cột

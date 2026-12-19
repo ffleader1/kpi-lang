@@ -4,6 +4,7 @@
 //	kpil score <tệp.kpil>… --data <số-liệu.yaml> [--person id|all]
 //	kpil explain <tệp.kpil>… --data <số-liệu.yaml> --kpi <tên> [--person id]
 //	                                           các việc mà công thức KPI tính (org nếu không có --person)
+//	                                           (score, explain: --at yyyy-mm-dd tua số liệu về ngày đó, §19)
 //	kpil ir    <tệp.kpil>… [--json]             xuất dạng trung gian (YAML mặc định)
 //	kpil std   [tên]                            xem mã nguồn thư viện chuẩn
 //	kpil rules                                  danh sách luật kiểm tra
@@ -16,6 +17,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 
@@ -28,6 +30,7 @@ type flags struct {
 	data   string
 	person string
 	kpi    string
+	at     string
 	json   bool
 	full   bool
 }
@@ -36,8 +39,8 @@ func usage() {
 	fmt.Fprint(os.Stderr, `kpil — ngôn ngữ đặc tả và chấm điểm KPI
 
   kpil check <tệp.kpil>…  [--param ten=giá-trị]… [--full] [--json]
-  kpil score <tệp.kpil>…  --data <số-liệu.yaml> [--person <id>|all] [--param …]… [--json]
-  kpil explain <tệp.kpil>… --data <số-liệu.yaml> --kpi <tên> [--person <id>] [--param …]… [--json]
+  kpil score <tệp.kpil>…  --data <số-liệu.yaml> [--at yyyy-mm-dd] [--person <id>|all] [--param …]… [--json]
+  kpil explain <tệp.kpil>… --data <số-liệu.yaml> --kpi <tên> [--at yyyy-mm-dd] [--person <id>] [--param …]… [--json]
   kpil ir    <tệp.kpil>…  [--param …]… [--json]
   kpil std   [tên-gói]
   kpil rules
@@ -70,6 +73,8 @@ func parseFlags(args []string) flags {
 			f.data = next()
 		case a == "--person":
 			f.person = next()
+		case a == "--at":
+			f.at = next()
 		case a == "--kpi":
 			f.kpi = next()
 		case a == "--json":
@@ -125,6 +130,7 @@ func main() {
 		usage()
 	}
 	var data *kpil.Data
+	var cut []kpil.Diagnostic
 	if cmd == "explain" && f.kpi == "" {
 		fmt.Fprintln(os.Stderr, "explain cần --kpi <tên KPI>")
 		os.Exit(2)
@@ -139,6 +145,17 @@ func main() {
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "✗", err)
 			os.Exit(1)
+		}
+		if f.at != "" {
+			day, err := time.Parse(time.DateOnly, f.at)
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "--at cần ngày dạng yyyy-mm-dd, không phải '%s'\n", f.at)
+				os.Exit(2)
+			}
+			if data, cut, err = data.At(day); err != nil {
+				fmt.Fprintln(os.Stderr, "✗", err)
+				os.Exit(1)
+			}
 		}
 		// tham số trong tệp số liệu; --param trên dòng lệnh được ưu tiên hơn
 		for k, v := range data.Params {
@@ -205,6 +222,7 @@ func main() {
 		return
 	}
 	rep, dd := kpil.Score(pkg, data)
+	dd.List = append(cut, dd.List...)
 	dd.Sort()
 	if f.json {
 		out, _ := json.MarshalIndent(map[string]any{"report": rep, "issues": dd.List}, "", "  ")

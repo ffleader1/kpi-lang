@@ -172,6 +172,11 @@ fn cross_go_rust() {
         let data = format!("{}/data.yaml", dir);
         json_cases.push(with("ir", &files, &["--json"]));
         json_cases.push(with("score", &files, &["--json", "--data", &data]));
+        if dir.contains("-v6-at-") {
+            for day in ["2026-01-15", "2026-03-31", "2026-06-30"] {
+                json_cases.push(with("score", &files, &["--json", "--data", &data, "--at", day]));
+            }
+        }
     }
     // Tham số truyền từ ngoài (ví dụ acme), kể cả ngoài khoảng cho phép.
     let acme = kpil_files("examples/acme");
@@ -180,6 +185,13 @@ fn cross_go_rust() {
     json_cases.push(with("check", &acme, &["--json", "--param", "orgShare=120%"]));
     json_cases.push(with("ir", &acme, &[&["--json"][..], &p50[..]].concat()));
     json_cases.push(with("score", &acme, &[&["--json"][..], &acme_data[..], &p50[..]].concat()));
+    // Tua số liệu (§19): trong kỳ, ngoài kỳ, ngày viết sai.
+    for day in ["2026-03-31", "2026-06-30"] {
+        json_cases.push(with("score", &acme, &[&["--json", "--at", day][..], &acme_data[..]].concat()));
+    }
+    for day in ["2031-01-01", "30/6/2026"] {
+        exact_cases.push(with("score", &acme, &[&["--at", day][..], &acme_data[..]].concat()));
+    }
     // Ví dụ cố ý sai.
     // explain: tổ chức, một người, KPI gói chuẩn không có, người không có (mã thoát + thông báo)
     json_cases.push(with("explain", &acme, &[&["--json", "--kpi", "CriticalOnTime"][..], &acme_data[..]].concat()));

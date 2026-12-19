@@ -1,0 +1,3 @@
+# KPIL và số liệu phải là LF: CR trong chuỗi là lỗi SYN01, cột chẩn đoán cũng lệch.
+*.kpil text eol=lf
+*.yaml text eol=lf

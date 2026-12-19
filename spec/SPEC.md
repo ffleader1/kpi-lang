@@ -1,4 +1,8 @@
-# Đặc tả ngôn ngữ KPIL — phiên bản 5
+# Đặc tả ngôn ngữ KPIL — phiên bản 6
+
+> **Mới ở phiên bản 6** (19/12/2026), §19: tua số liệu về một ngày trong kỳ rồi chấm (`Data.At`, cờ
+> `--at`), luật `DAT07`; tệp `demo.yaml` đi theo bộ KPI; việc có `created`, số liệu có `unit_names`.
+> Cú pháp `.kpil` không đổi. Bộ KPI và số liệu cũ vẫn chạy như cũ.
 
 > **Mới ở phiên bản 5** (19/12/2026), §18: loại đối tượng được chấm `subject` (tên, mô tả, bản đồ) để
 > chương trình nhúng trình bày theo từng loại; tên đọc của đơn vị `unit tyDong "tỷ đồng" = …`; số liệu
@@ -51,6 +55,7 @@ Ví dụ ✅ là viết đúng, ❌ là viết sai kèm mã lỗi trình kiểm 
 16. [Sổ tay viết KPIL (cho người và LLM)](#16-sổ-tay-viết-kpil-cho-người-và-llm)
 17. [Phiên bản 4: hợp đồng với chương trình nhúng](#17-phiên-bản-4-hợp-đồng-với-chương-trình-nhúng)
 18. [Phiên bản 5: loại đối tượng, tên đơn vị, việc đã chọn](#18-phiên-bản-5-loại-đối-tượng-tên-đơn-vị-việc-đã-chọn)
+19. [Phiên bản 6: tua số liệu, data demo](#19-phiên-bản-6-tua-số-liệu-data-demo)
 
 ---
 
@@ -834,6 +839,7 @@ tasks:                                        # việc trên dashboard
     weight: 1                # hệ số quy đổi (mặc định 1)
     key: true                # trọng điểm
     proof: true              # (v3) có minh chứng sản phẩm
+    created: 2026-01-05      # (v6, tùy chọn) ngày tạo việc, chỉ dùng khi tua (§19)
 
 measures:                                     # measure nhập tay của tổ chức
   soTruong: 1840                              # chỉ số thực hiện
@@ -1020,6 +1026,7 @@ thêm**, không phải đầu dòng sau.
 | `DAT04` | error | — | Thiếu minh chứng bắt buộc |
 | `DAT05` | warning | — | Dữ liệu nhắc tới thứ không có trong bộ KPI |
 | `DAT06` | warning | — | Việc đã xong nhưng thiếu ngày xong |
+| `DAT07` | warning | — | Số liệu không có kỳ nên không tua được (§19) |
 | `TPL02` | warning | — | Người không khớp template nào, hoặc khớp nhiều template |
 | `QTA01` | warning | `quota` | Vượt giới hạn tỷ lệ xếp loại (limit) |
 | `CAP01` | info | — | Xếp loại bị giới hạn bởi kết quả của tổ chức |
@@ -1305,3 +1312,45 @@ hiện cho người đọc. Công thức, số liệu và báo cáo vẫn dùng 
 
 Khóa cấp tệp của số liệu. `true`: chương trình nhúng đã chọn đúng các việc của kỳ, KPIL không áp luật
 §11.3. Dùng khi một việc được chuyển kỳ, hoặc hạn đã dời ra ngoài kỳ nhưng việc vẫn tính cho kỳ này.
+
+---
+
+## 19. Phiên bản 6: tua số liệu, data demo
+
+### 19.1 Tua về một ngày
+
+Cho số liệu của cả kỳ và một ngày `D`, trả số liệu **như đã biết ở cuối ngày D**, rồi chấm bình
+thường. Cách chấm không đổi; số liệu gốc không đổi. Go `(*Data).At(day)`, Rust `Data::at(day)`, CLI
+`kpil score … --data s.yaml --at 2027-06-30` (cả `explain`). `D` ngoài `period` là lỗi.
+
+| Phần số liệu | Sau khi tua |
+|---|---|
+| `as_of` | `D` |
+| Việc có `created` sau `D` | bỏ ra (chưa ai biết có việc này) |
+| Việc có `done` sau `D` | chưa xong: `status` `done` thành `doing`; bỏ `done`, `errors`, `delays`, `proof` |
+| Việc khác | giữ nguyên, kể cả `cancelled`, `paused` và việc xong mà thiếu ngày xong (`DAT06`) |
+| `periods` của `measures`, `feeds`, `person_measures` | bỏ kỳ có ngày cuối sau `D`; không còn kỳ nào thì coi như chưa có số (`DAT02`) |
+| Số không ghi theo kỳ | giữ nguyên, `DAT07` |
+| `reviews`, `targets`, `people`, `params` | giữ nguyên |
+
+Luật §11.3 áp sau khi tua. Kỳ dở dang chưa tính: tua tới 15/6 thì kỳ `2027-06` chưa có số.
+
+Nhãn kỳ và ngày cuối: `2027` (31/12), `2027-Q1` (31/3), `2027-03` (ngày cuối tháng), `2027-W05` (Chủ
+nhật của tuần ISO), `2027-03-15`. Nhãn khác: kỳ đó giữ nguyên, `DAT07`.
+
+`DAT07` có `ref` `{kind: measure, name[, period]}` và chỉ xuất hiện khi tua.
+
+### 19.2 `demo.yaml`
+
+Data demo của một bộ KPI: tệp số liệu như §11, đặt cạnh các tệp `.kpil` của bộ đó, tên `demo.yaml`.
+Dùng để thử bộ KPI và trình bày, không phải số liệu thật. Nên:
+
+- kể trọn kỳ, `as_of` là ngày cuối kỳ; việc xong nào cũng có ngày xong; số nào cũng ghi theo kỳ (tua
+  tới ngày nào cũng không có `DAT07`);
+- tự kể một cơ quan giả (`people` đủ chức danh mà các template chọn), không có tên người thật;
+- có `unit_names` để chương trình nhúng hiện tên phòng.
+
+### 19.3 `unit_names`
+
+Khóa cấp tệp của số liệu, tuỳ chọn: mã phòng → tên đọc, vd `unit_names: {QL: "Phòng Quản lý"}`. Chỉ
+để hiển thị, KPIL không dùng khi chấm.

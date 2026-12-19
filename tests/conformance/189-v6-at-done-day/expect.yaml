@@ -1,0 +1,11 @@
+desc: Đúng ngày xong thì việc đã xong (tính tới cuối ngày)
+at: '2026-08-10'
+diags: []
+data_diags: []
+items:
+  org/p/K:
+    value: 100
+  org/p/K2:
+    value: 3
+  org/p/K3:
+    value: 2

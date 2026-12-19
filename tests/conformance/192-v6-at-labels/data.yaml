@@ -1,0 +1,15 @@
+kpil_data: 3
+period: {from: 2026-01-01, to: 2026-12-31}
+unit_names: {U: "Phòng U"}
+people: []
+measures:
+  suCo:
+    periods:
+      - {period: 2026-Q1, actual: 1}
+      - {period: 2026-03, actual: 2}
+      - {period: 2026-W13, actual: 4}
+      - {period: 2026-W14, actual: 8}
+      - {period: 2026-03-31, actual: 16}
+      - {period: 2026-04-01, actual: 32}
+      - {period: "2026", actual: 64}
+      - {period: "Đợt 1", actual: 128}

@@ -1,0 +1,10 @@
+desc: Nhãn quý, tháng, tuần ISO, ngày, năm; nhãn không đọc được thì giữ nguyên (1+2+4+16+128)
+at: '2026-03-31'
+diags: []
+data_diags:
+- warning DAT07
+data_refs:
+- DAT07 measure:suCo
+items:
+  org/p/K:
+    value: 151

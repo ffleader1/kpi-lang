@@ -38,10 +38,10 @@ BASE = G + "\n" + K + "\n" + ORG
 
 cases = []
 def case(name, src, diags=(), desc="", data=None, data_diags=None, scores=None, grades=None,
-         items=None, parts=None, params=None, files=None, raw=False, data_refs=None, host=None, what_has=None):
+         items=None, parts=None, params=None, files=None, raw=False, data_refs=None, host=None, what_has=None, at=None):
     cases.append(dict(name=name, src=src, diags=list(diags), desc=desc, data=data, data_diags=data_diags,
                       scores=scores, grades=grades, items=items, parts=parts, params=params, files=files, raw=raw,
-                      data_refs=data_refs, host=host, what_has=what_has))
+                      data_refs=data_refs, host=host, what_has=what_has, at=at))
 
 def P(body):
     """Thêm dòng package ở đầu; dòng 2 của tệp là dòng đầu của body."""
@@ -1790,6 +1790,90 @@ case("v5-tasks-chosen", P(BASE), [], desc="tasks_chosen: mọi việc trong tệ
 case("v5-tasks-not-chosen", P(BASE), [], desc="Không có tasks_chosen: lọc theo §11.3 (chỉ còn việc A)",
      data="kpil_data: 3\nperiod: {from: 2026-01-01, to: 2026-12-31}\n" + V5_TASKS, data_diags=[], items={"org/p/K": {"value": 100}})
 
+# ═══════════════════════════ v6 (§19): tua số liệu ═══════════════════════════
+V6_HEAD = "kpil_data: 3\nperiod: {from: 2026-01-01, to: 2026-12-31}\nunit_names: {U: \"Phòng U\"}\npeople: []\n"
+V6_TASKS = V6_HEAD + """tasks:
+  - {code: T1, unit: U, status: done, due: 2026-03-01, done: 2026-02-20, proof: true}
+  - {code: T2, unit: U, status: done, due: 2026-05-31, done: 2026-08-10, errors: 1, proof: true}
+  - {code: T3, unit: U, status: done, created: 2026-09-01, due: 2026-09-30, done: 2026-09-10}
+  - {code: T4, unit: U, status: doing, due: 2026-12-31}
+"""
+V6_KPI = P("""kpi K "Xong trên việc đến hạn" {
+	formula = tasks.where(done).count() / tasks.where(done || overdue).count()
+	score = value
+}
+kpi K2 "Số việc" {
+	formula = tasks.count()
+	score = min(value / (4 task), 1)
+}
+kpi K3 "Có minh chứng" {
+	formula = tasks.where(proof).count()
+	score = min(value / (2 task), 1)
+}
+""" + G + """
+org O {
+	grading = G
+	part p 100% {
+		use K
+		use K2
+		use K3
+	}
+}""")
+case("v6-at-tasks", V6_KPI, [], at="2026-06-30", data=V6_TASKS, data_diags=[],
+     items={"org/p/K": {"value": 50}, "org/p/K2": {"value": 3}, "org/p/K3": {"value": 1}},
+     desc="Tua tới 30/6: T2 xong tháng 8 thành đang làm và quá hạn, T3 tạo tháng 9 chưa có")
+case("v6-at-done-day", V6_KPI, [], at="2026-08-10", data=V6_TASKS, data_diags=[],
+     items={"org/p/K": {"value": 100}, "org/p/K2": {"value": 3}, "org/p/K3": {"value": 2}},
+     desc="Đúng ngày xong thì việc đã xong (tính tới cuối ngày)")
+case("v6-at-end", V6_KPI, [], at="2026-12-31", data=V6_TASKS, data_diags=[],
+     items={"org/p/K": {"value": 100}, "org/p/K2": {"value": 4}, "org/p/K3": {"value": 2}},
+     desc="Tua tới ngày cuối kỳ: như không tua")
+def V6_M(agg):
+    return P(f"""unit su
+measure suCo "Sự cố" su {{
+	from = input
+	every = month
+	agg = {agg}
+	source = "Báo cáo"
+}}
+kpi K {{
+	formula = suCo
+	score = min(value / (10 su), 1)
+}}
+""" + G + "\n" + ORG)
+case("v6-at-periods", V6_M("sum"), [], at="2026-03-30", data=V6_HEAD + """measures:
+  suCo:
+    periods:
+      - {period: 2026-01, actual: 2}
+      - {period: 2026-02, actual: 3}
+      - {period: 2026-03, actual: 4}
+""", data_diags=[], items={"org/p/K": {"value": 5}}, desc="Tháng 3 chưa hết ngày 30/3 nên chưa tính")
+case("v6-at-labels", V6_M("sum"), [], at="2026-03-31", data=V6_HEAD + """measures:
+  suCo:
+    periods:
+      - {period: 2026-Q1, actual: 1}
+      - {period: 2026-03, actual: 2}
+      - {period: 2026-W13, actual: 4}
+      - {period: 2026-W14, actual: 8}
+      - {period: 2026-03-31, actual: 16}
+      - {period: 2026-04-01, actual: 32}
+      - {period: "2026", actual: 64}
+      - {period: "Đợt 1", actual: 128}
+""", data_diags=["warning DAT07"], data_refs=["DAT07 measure:suCo"], items={"org/p/K": {"value": 151}},
+     desc="Nhãn quý, tháng, tuần ISO, ngày, năm; nhãn không đọc được thì giữ nguyên (1+2+4+16+128)")
+case("v6-at-nothing-yet", V6_M("last"), [], at="2026-01-15", data=V6_HEAD + """measures:
+  suCo:
+    periods:
+      - {period: 2026-01, actual: 2}
+""", data_diags=["error DAT02"], data_refs=["DAT02 measure:suCo:actual"], scores={"org": None}, desc="Chưa kỳ nào kết thúc: chưa có số")
+case("v6-at-nothing-yet-evidence", V6_M("last").replace('source = "Báo cáo"', 'source = "Báo cáo"\n\tevidence = required'), [], at="2026-01-15", data=V6_HEAD + """measures:
+  suCo:
+    periods:
+      - {period: 2026-01, actual: 2, evidence: "x"}
+""", data_diags=["error DAT02"], data_refs=["DAT02 measure:suCo:actual"], scores={"org": None}, desc="Chưa có số thì báo thiếu số, không báo thiếu minh chứng")
+case("v6-at-no-periods", V6_M("last"), [], at="2026-01-15", data=V6_HEAD + "measures:\n  suCo: 5\n",
+     data_diags=["warning DAT07"], data_refs=["DAT07 measure:suCo"], items={"org/p/K": {"value": 5}}, desc="Số không ghi theo kỳ: giữ nguyên, cảnh báo")
+
 def main():
     for d in glob.glob(os.path.join(ROOT, "[0-9]*")):
         shutil.rmtree(d)
@@ -1802,10 +1886,10 @@ def main():
         os.makedirs(d)
         files = c["files"] or {"input.kpil": c["src"]}
         for fn, src in files.items():
-            with open(os.path.join(d, fn), "w") as f:
+            with open(os.path.join(d, fn), "w", encoding="utf-8", newline="\n") as f:
                 f.write(src)
         if c["data"] is not None:
-            with open(os.path.join(d, "data.yaml"), "w") as f:
+            with open(os.path.join(d, "data.yaml"), "w", encoding="utf-8", newline="\n") as f:
                 f.write(c["data"])
         exp = {}
         if c["desc"]:
@@ -1814,11 +1898,13 @@ def main():
             exp["params"] = c["params"]
         if c["host"] is not None:
             exp["host"] = c["host"]
+        if c["at"]:
+            exp["at"] = c["at"]
         exp["diags"] = c["diags"]
         for k in ("data_diags", "data_refs", "scores", "grades", "items", "parts", "what_has"):
             if c[k] is not None:
                 exp[k] = c[k]
-        with open(os.path.join(d, "expect.yaml"), "w") as f:
+        with open(os.path.join(d, "expect.yaml"), "w", encoding="utf-8", newline="\n") as f:
             yaml.safe_dump(exp, f, allow_unicode=True, sort_keys=False, width=200)
     print(f"đã sinh {len(cases)} ca vào {os.path.normpath(ROOT)}")
 
